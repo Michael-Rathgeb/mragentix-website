@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 
 export const runtime = 'edge';
 
@@ -8,92 +9,155 @@ interface AgentPlan {
   est: string;
 }
 
+// Keep in sync with SCENARIOS in src/components/agent-demo.tsx.
+const scenarioIdSchema = z.enum([
+  'lead-follow-up',
+  'voice-call-intake',
+  'document-processing',
+  'sales-ops-pipeline',
+  'inbox-triage',
+  'customer-support',
+  'weekly-reporting',
+  'managed-agent-ops',
+  'icm-workspace',
+  'workflow-audit',
+]);
+
+const requestSchema = z
+  .object({
+    scenarioId: scenarioIdSchema,
+  })
+  .strict();
+
+type ScenarioId = z.infer<typeof scenarioIdSchema>;
+
+const CTA = 'scoped on a free discovery call';
+
+const SCENARIOS: Record<ScenarioId, AgentPlan> = {
+  'lead-follow-up': {
+    plan: [
+      'Capture: receive each new lead from the approved intake source',
+      'Classify: identify intent, urgency and the right owner',
+      'Enrich: pull the matching CRM record and recent activity',
+      'Follow up: send the approved response and next step',
+      'Escalate: route exceptions to a person and log every action',
+    ],
+    summary: 'A lead follow-up agent that responds quickly while keeping a human in control.',
+    est: CTA,
+  },
+  'voice-call-intake': {
+    plan: [
+      'Answer: pick up inbound calls with a script written for your business',
+      'Understand: capture the caller, reason for calling and urgency',
+      'Book: offer open times from your real calendar and confirm',
+      'Record: write the call as a structured CRM record with the transcript',
+      'Escalate: flag calls that need a person to call back, with context',
+    ],
+    summary: 'A voice agent that answers calls, books appointments and logs after-hours intake to your CRM.',
+    est: CTA,
+  },
+  'inbox-triage': {
+    plan: [
+      'Watch: ingest new messages from the selected inboxes',
+      'Classify: identify topic, urgency and responsible team',
+      'Draft: prepare a response using approved context',
+      'Route: send sensitive or uncertain messages to a person',
+      'Track: record outcomes and response-time trends',
+    ],
+    summary: 'An inbox triage agent that sorts, drafts and routes email with clear approval rules.',
+    est: CTA,
+  },
+  'document-processing': {
+    plan: [
+      'Ingest: receive invoices and documents from approved sources',
+      'Extract: turn relevant fields and text into structured data',
+      'Validate: check totals, formats and required information',
+      'Route: send low-confidence or exceptional items for review',
+      'Sync: write approved results to the destination with an audit log',
+    ],
+    summary: 'A document-processing agent that extracts, validates and routes information reliably.',
+    est: CTA,
+  },
+  'sales-ops-pipeline': {
+    plan: [
+      'Capture: pull notes or the transcript when the sales call ends',
+      'Draft: write the proposal from your template for the owner to approve',
+      'Sign: send the approved contract for e-signature and track it',
+      'Sync: create or update the CRM record and the onboarding tasks',
+      'Follow up: draft the welcome email and schedule the check-ins',
+    ],
+    summary: 'A sales ops pipeline from call to proposal, e-signature, CRM and onboarding, with the owner approving each send.',
+    est: CTA,
+  },
+  'weekly-reporting': {
+    plan: [
+      'Ingest: pull from approved data sources on a schedule',
+      'Clean: normalize, deduplicate and validate the data',
+      'Analyze: summarize changes and flag anomalies for review',
+      'Present: update the weekly brief and dashboard',
+      'Distribute: deliver the report through the selected team channel',
+    ],
+    summary: 'A reporting agent that turns trusted operational data into a reviewable weekly brief.',
+    est: CTA,
+  },
+  'managed-agent-ops': {
+    plan: [
+      'Host: run your agents on infrastructure you own',
+      'Monitor: watch every run and alert on failures and stalls',
+      'Approve: hold writes that need a person in an approval queue',
+      'Log: keep a readable record of what each agent did and why',
+      'Maintain: update prompts and integrations as your tools change',
+    ],
+    summary: 'Managed agent ops: your agents keep running after launch, with risky writes waiting for approval.',
+    est: CTA,
+  },
+  'customer-support': {
+    plan: [
+      'Ingest: receive requests from approved support channels',
+      'Classify: identify intent, urgency and account context',
+      'Answer: draft a grounded response from approved knowledge',
+      'Escalate: route sensitive or low-confidence cases to a person',
+      'Review: track resolutions and knowledge gaps for the team',
+    ],
+    summary: 'A support agent that handles routine questions and escalates cases that need a person.',
+    est: CTA,
+  },
+  'icm-workspace': {
+    plan: [
+      'Inventory: identify the approved project sources and team roles',
+      'Structure: organize instructions, references and reusable context',
+      'Connect: link the workspace to the tools the team already uses',
+      'Validate: run representative tasks and review the responses',
+      'Hand off: document access, upkeep and escalation paths',
+    ],
+    summary: 'An ICM workspace setup that gives the team reusable, governed project context.',
+    est: CTA,
+  },
+  'workflow-audit': {
+    plan: [
+      'Interview: walk through how the work actually flows today',
+      'Map: document each process, its tools and where time goes',
+      'Prioritize: order each AI opportunity by return and by what it takes to build',
+      'Flag: name what to leave alone, and why',
+      'Roadmap: deliver a build order your team can act on',
+    ],
+    summary: 'An AI workflow audit that maps your processes and shows where automation pays back first.',
+    est: 'fixed-fee paid discovery',
+  },
+};
+
 export async function POST(req: Request) {
-  let prompt = '';
+  let body: unknown;
   try {
-    const body = await req.json();
-    prompt = String(body?.prompt ?? '');
+    body = await req.json();
   } catch {
-    /* empty body is fine */
-  }
-  const p = ` ${prompt.toLowerCase()} `;
-  const has = (...keys: string[]) => keys.some((k) => p.includes(k));
-
-  let result: AgentPlan;
-
-  if (has('lead', 'sms', 'text', 'qualif', 'reply', 'follow', 'drip', 'book', 'appoint', 'call')) {
-    result = {
-      plan: [
-        'Capture: webhook listens on web form + missed-call events',
-        'Classify: Claude reads the message, scores intent (hot / warm / cold)',
-        'Enrich: pull CRM record + last touch via GoHighLevel API',
-        'Reply: speed-to-lead SMS in <60s with a booking link',
-        'Route: hot leads escalate to a human; others enter a drip',
-      ],
-      summary: 'A speed-to-lead agent that replies in under 60 seconds and books while you sleep.',
-      est: '~6 hrs/wk reclaimed · ~31% lift in close rate (typical)',
-    };
-  } else if (has('seo', 'content', 'keyword', 'rank', 'google', 'aeo', 'schema', 'faq', 'answer engine')) {
-    result = {
-      plan: [
-        'Scrape: pull People Also Ask + related queries at scale',
-        'Cluster: group questions into topical authority maps',
-        'Generate: draft answers with sources and entity locking (KGMID)',
-        'Structure: emit FAQPage / LocalBusiness JSON-LD schema',
-        'Ship: build + deploy static pages, submit to IndexNow',
-      ],
-      summary: 'An AEO pipeline that publishes hundreds of schema-rich pages a week, hands-off.',
-      est: '~10 hrs/wk reclaimed · 340+ pages / week (typical)',
-    };
-  } else if (has('report', 'data', 'research', 'summari', 'analy', 'spreadsheet', 'export', 'dashboard')) {
-    result = {
-      plan: [
-        'Ingest: scheduled pulls from your sources (APIs, sheets, DB)',
-        'Clean: normalize, dedupe, validate types',
-        'Analyze: Claude summarizes trends + flags anomalies',
-        'Visualize: render a dashboard + scheduled digest',
-        'Distribute: email/Slack the report on a cadence',
-      ],
-      summary: 'A research/reporting agent that turns raw data into a weekly brief, automatically.',
-      est: '~8 hrs/wk reclaimed',
-    };
-  } else if (has('website', 'site', 'page', 'web', 'landing', 'redesign', 'frontend')) {
-    result = {
-      plan: [
-        'Audit: Lighthouse + conversion + content pass',
-        'Design: conversion-led layout with automation baked in',
-        'Build: React/static, Core Web Vitals 90+',
-        'Wire: forms → CRM, booking, chat',
-        'Ship: deploy + monitor',
-      ],
-      summary: 'A site build where the forms, booking, and chat feed your automation from day one.',
-      est: 'ships in weeks, not quarters',
-    };
-  } else if (has('invoice', 'billing', 'payment', 'stripe', 'quote', 'estimate', 'receipt')) {
-    result = {
-      plan: [
-        'Trigger: event from your CRM / order system',
-        'Generate: create quote or invoice via Stripe/API',
-        'Send: email + SMS with pay link',
-        'Remind: automated follow-ups on unpaid items',
-        'Reconcile: log payment + update records',
-      ],
-      summary: 'A billing agent that quotes, charges, and chases — without a human in the loop.',
-      est: '~4 hrs/wk reclaimed',
-    };
-  } else {
-    result = {
-      plan: [
-        'Map: break the task into trigger → steps → output',
-        'Pick tools: which APIs / models / humans are needed',
-        'Build agent: reads input, decides, calls tools, delivers',
-        'Guardrails: approvals, logging, human fallback',
-        'Deploy: monitor + hand off docs (or we run it)',
-      ],
-      summary: 'A custom agent for exactly what you described — observable, overrideable, production-ready.',
-      est: 'free discovery call to scope it',
-    };
+    return NextResponse.json({ error: 'invalid_scenario' }, { status: 400 });
   }
 
-  return NextResponse.json(result);
+  const parsed = requestSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'invalid_scenario' }, { status: 400 });
+  }
+
+  return NextResponse.json(SCENARIOS[parsed.data.scenarioId]);
 }

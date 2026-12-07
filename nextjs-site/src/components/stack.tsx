@@ -7,12 +7,32 @@ import SectionHeader from '@/components/ui/section-header';
 const GROUPS = [
   { label: 'AI', pills: ['Claude API', 'OpenAI API', 'LangChain', 'MCP Protocol'] },
   { label: 'Backend', pills: ['Python', 'FastAPI', 'PostgreSQL'] },
-  { label: 'Frontend', pills: ['React', 'Ink 6', 'TypeScript', 'Webflow'] },
+  { label: 'Frontend', pills: ['React', 'Ink 6', 'TypeScript'] },
   { label: 'Infra', pills: ['Docker', 'Google Cloud', 'pnpm', 'Vitest', 'n8n', 'Twilio', 'Playwright'] },
-  { label: 'Open Source', pills: ['@mragentix/ai', '@mragentix/agent', '@mragentix/cli'] },
 ];
 
 const ALL_TECH = GROUPS.flatMap((g) => g.pills);
+
+/** The category rows on their own: the homepage shows only this (inside Process); the marquee section is not used there. */
+export function StackGroups() {
+  return (
+    // One label column at every width: the label never flips between inline and stacked.
+    <div className="space-y-3 max-w-4xl">
+      {GROUPS.map((group) => (
+        <div key={group.label} className="grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[6rem_minmax(0,1fr)] items-start gap-3">
+          <span className="font-[var(--font-mono)] text-xs font-semibold text-[var(--accent)] uppercase tracking-wide pt-1">
+            {group.label}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {group.pills.map((pill) => (
+              <span key={pill} className="pill pill--sm">{pill}</span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Stack() {
   return (
@@ -36,7 +56,8 @@ export default function Stack() {
       {/* Marquee */}
       <div className="mb-12 overflow-hidden border-y border-[var(--border)] py-5 bg-[var(--bg-surface)]/30">
         <ScrollVelocity
-          texts={[ALL_TECH.join('  ·  '), ALL_TECH.join('  ·  ')]}
+          // Trailing separator so the loop seam reads "Playwright · Claude API", not "Playwright Claude API".
+          texts={[`${ALL_TECH.join('  ·  ')}  ·  `, `${ALL_TECH.join('  ·  ')}  ·  `]}
           velocity={36}
           className="text-[var(--text-muted)] font-mono"
           scrollerClassName="font-mono text-base md:text-lg font-medium tracking-wide text-[var(--text-secondary)]"
@@ -45,26 +66,7 @@ export default function Stack() {
 
       <div className="container">
         <AnimatedContent delay={0.1}>
-          <div className="space-y-5 max-w-4xl">
-            {GROUPS.map((group) => (
-              <div key={group.label} className="flex flex-wrap items-center gap-3">
-                <span className="font-[var(--font-mono)] text-xs font-semibold text-[var(--accent)] w-24 flex-shrink-0 uppercase tracking-wide">
-                  {group.label}
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {group.pills.map((pill) => (
-                    <span key={pill} className="pill">{pill}</span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </AnimatedContent>
-
-        <AnimatedContent delay={0.2}>
-          <p className="mt-8 text-sm italic text-[var(--text-muted)]">
-            — “We don’t chase frameworks. We use what ships fastest and breaks least.”
-          </p>
+          <StackGroups />
         </AnimatedContent>
       </div>
     </section>

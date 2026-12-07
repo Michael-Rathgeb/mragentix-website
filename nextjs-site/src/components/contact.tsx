@@ -1,27 +1,29 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import AnimatedContent from '@/components/ui/animated-content';
 import SectionHeader from '@/components/ui/section-header';
+import { OFFER_GROUPS, OFFERS, type OfferGroupId, type OfferId } from '@/content/offers';
 
 /* ─── Data ────────────────────────────────────────── */
 
 interface ServiceOption {
-  id: string;
-  emoji: string;
-  label: string;
+  id: OfferId;
+  group: OfferGroupId;
+  title: string;
+  shortName: string;
 }
 
-const SERVICE_OPTIONS: ServiceOption[] = [
-  { id: 'ai-agents', emoji: '🤖', label: 'AI Agents & Automation' },
-  { id: 'website', emoji: '🌐', label: 'Website Design / Redesign' },
-  { id: 'sms-leads', emoji: '📱', label: 'SMS & Lead Automation' },
-  { id: 'seo-aeo', emoji: '🔍', label: 'SEO / AEO' },
-  { id: 'local-seo', emoji: '📍', label: 'Local SEO' },
-  { id: 'custom-software', emoji: '🛠️', label: 'Custom Software' },
-  { id: 'other', emoji: '💡', label: 'Something Else' },
-];
+const SERVICE_OPTIONS: ServiceOption[] = OFFERS.map(({ id, group, title, shortName }) => ({
+  id,
+  group,
+  title,
+  shortName,
+}));
+
+const NOT_SURE_ID = 'not-sure' as const;
+type ServiceId = OfferId | typeof NOT_SURE_ID;
 
 const TOOL_OPTIONS = [
   'GoHighLevel', 'HubSpot', 'Twilio', 'Calendly',
@@ -29,11 +31,11 @@ const TOOL_OPTIONS = [
 ];
 
 const AGENT_TASKS = [
-  'Lead Qualification', 'Content Generation', 'Research & Analysis',
+  'Lead Qualification', 'Document Drafting', 'Research & Analysis',
   'Data Processing', 'Customer Support', 'Scheduling / Booking', 'Other',
 ];
 
-const SEO_MARKETS = ['Local', 'National', 'Both'];
+const AGENT_OFFER_IDS = new Set<OfferId>(['agents', 'voice-agents', 'owner-assistant']);
 
 const TOTAL_STEPS = 4;
 
@@ -180,41 +182,37 @@ function ProgressBar({ step, total }: { step: number; total: number }) {
 /* ─── Main Component ───────────────────────────────── */
 
 interface FormData {
-  services: string[];
+  services: ServiceId[];
   websiteUrl: string;
   tools: string[];
   agentTasks: string[];
-  seoMarket: string;
-  seoUrl: string;
   customDesc: string;
   otherDesc: string;
   name: string;
   email: string;
   phone: string;
+  companyWebsite: string;
 }
 
 export default function Contact() {
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
   const [status, setStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
-  const formRef = useRef<HTMLDivElement>(null);
-
   const [formData, setFormData] = useState<FormData>({
     services: [],
     websiteUrl: '',
     tools: [],
     agentTasks: [],
-    seoMarket: '',
-    seoUrl: '',
     customDesc: '',
     otherDesc: '',
     name: '',
     email: '',
     phone: '',
+    companyWebsite: '',
   });
 
   /* helpers */
-  const toggleService = useCallback((id: string) => {
+  const toggleService = useCallback((id: ServiceId) => {
     setFormData((prev) => ({
       ...prev,
       services: prev.services.includes(id)
@@ -247,19 +245,25 @@ export default function Contact() {
     setStep((s) => Math.max(s - 1, 0));
   }, []);
 
+  const canProceedStep0 = formData.services.length > 0;
+  const canProceedStep2 = formData.name.trim() !== '' && formData.email.trim() !== '';
+
   /* keyboard nav */
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !e.shiftKey && step < TOTAL_STEPS - 1) {
-        const tag = (e.target as HTMLElement).tagName;
-        if (tag === 'TEXTAREA') return;
-        e.preventDefault();
-        goNext();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [step, goNext]);
+  const handleFormKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || step >= TOTAL_STEPS - 1) return;
+
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.closest('button, a, textarea, [role="button"], [contenteditable="true"]')) return;
+
+    if ((step === 0 && !canProceedStep0) || (step === 2 && !canProceedStep2)) {
+      e.preventDefault();
+      return;
+    }
+
+    e.preventDefault();
+    goNext();
+  }, [canProceedStep0, canProceedStep2, goNext, step]);
 
   /* submit */
   const handleSubmit = async () => {
@@ -269,36 +273,25 @@ export default function Contact() {
       websiteUrl: formData.websiteUrl,
       tools: formData.tools,
       agentTasks: formData.agentTasks,
-      seoMarket: formData.seoMarket,
-      seoUrl: formData.seoUrl,
       customDesc: formData.customDesc,
       otherDesc: formData.otherDesc,
       name: formData.name,
       email: formData.email,
       phone: formData.phone,
+      companyWebsite: formData.companyWebsite,
     };
 
     try {
-      // TODO: Replace with your real webhook URL
-      const webhookUrl = 'https://your-webhook-url.example.com/webhook';
-      const isPlaceholder = webhookUrl.includes('example.com');
-
-      if (isPlaceholder) {
-        // Dev mode: simulate a successful send so you can preview the success animation
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        setStatus('success');
-        return;
-      }
-
-      const res = await fetch(webhookUrl, {
+      const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+
       if (res.ok) {
         setStatus('success');
       } else {
-        throw new Error('Server error');
+        setStatus('error');
       }
     } catch {
       setStatus('error');
@@ -306,18 +299,13 @@ export default function Contact() {
   };
 
   /* derived */
-  const hasService = (id: string) => formData.services.includes(id);
-  const needsFollowUp =
-    hasService('website') ||
-    hasService('sms-leads') ||
-    hasService('ai-agents') ||
-    hasService('seo-aeo') ||
-    hasService('local-seo') ||
-    hasService('custom-software') ||
-    hasService('other');
-
-  const canProceedStep0 = formData.services.length > 0;
-  const canProceedStep2 = formData.name.trim() !== '' && formData.email.trim() !== '';
+  const hasService = (id: ServiceId) => formData.services.includes(id);
+  const selectedOffers = SERVICE_OPTIONS.filter((offer) => hasService(offer.id));
+  const needsContextUrl = selectedOffers.some((offer) => offer.group === 'build' || offer.group === 'run');
+  const needsTools = selectedOffers.length > 0;
+  const needsAgentTasks = selectedOffers.some((offer) => AGENT_OFFER_IDS.has(offer.id));
+  const needsBuildDetails = selectedOffers.some((offer) => offer.group === 'build');
+  const needsFollowUp = needsTools || hasService(NOT_SURE_ID);
 
   /* ─── Render Steps ─────────────────────────────────── */
 
@@ -339,36 +327,66 @@ export default function Contact() {
               What can we help you with?
             </h3>
             <p className="text-sm text-[var(--text-muted)] mb-6">
-              Select all that apply — we&apos;ll tailor the next questions.
+              Select all that apply, and we&apos;ll tailor the next questions.
             </p>
-            <div className="flex flex-wrap gap-3">
-              {SERVICE_OPTIONS.map((svc) => {
-                const isActive = formData.services.includes(svc.id);
-                return (
-                  <button
-                    key={svc.id}
-                    type="button"
-                    onClick={() => toggleService(svc.id)}
-                    className={`group flex items-center gap-2.5 px-5 py-3 rounded-lg border text-sm font-medium transition-all duration-200 ${
-                      isActive
-                        ? 'bg-[var(--accent-glow)] border-[var(--accent)] text-[var(--accent)] shadow-[0_0_20px_var(--accent-glow)]'
-                        : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="text-lg">{svc.emoji}</span>
-                    {svc.label}
-                    {isActive && (
-                      <motion.span
-                        initial={{ scale: 0, rotate: -90 }}
-                        animate={{ scale: 1, rotate: 0 }}
-                        className="ml-1 text-xs"
-                      >
-                        ✓
-                      </motion.span>
-                    )}
-                  </button>
-                );
-              })}
+            <div className="space-y-4">
+              {OFFER_GROUPS.map((group) => (
+                <fieldset key={group.id} data-offer-group={group.id}>
+                  <legend className="text-xs font-mono uppercase tracking-[0.16em] text-[var(--accent)] mb-1.5">
+                    {group.label}
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    {SERVICE_OPTIONS.filter((service) => service.group === group.id).map((service) => {
+                      const isActive = hasService(service.id);
+                      return (
+                        <button
+                          key={service.id}
+                          type="button"
+                          data-offer-id={service.id}
+                          onClick={() => toggleService(service.id)}
+                          className={`group flex min-w-0 w-full items-center justify-between gap-1.5 rounded-lg border px-3 py-2 text-left text-xs font-medium leading-snug transition-all duration-200 sm:w-auto sm:justify-start sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
+                            isActive
+                              ? 'bg-[var(--accent-glow)] border-[var(--accent)] text-[var(--accent)] shadow-[0_0_20px_var(--accent-glow)]'
+                              : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span className="sm:hidden">{service.shortName}</span>
+                          <span className="hidden sm:inline">{service.title}</span>
+                          {isActive && (
+                            <motion.span
+                              initial={{ scale: 0, rotate: -90 }}
+                              animate={{ scale: 1, rotate: 0 }}
+                              className="text-xs"
+                            >
+                              ✓
+                            </motion.span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ))}
+
+              <div className="pt-1 border-t border-[var(--border)]">
+                <button
+                  type="button"
+                  data-offer-id={NOT_SURE_ID}
+                  onClick={() => toggleService(NOT_SURE_ID)}
+                  className={`group flex items-center gap-2 px-4 py-2.5 mt-4 rounded-lg border text-sm font-medium transition-all duration-200 ${
+                    hasService(NOT_SURE_ID)
+                      ? 'bg-[var(--accent-glow)] border-[var(--accent)] text-[var(--accent)] shadow-[0_0_20px_var(--accent-glow)]'
+                      : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Not Sure Yet
+                  {hasService(NOT_SURE_ID) && (
+                    <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-xs">
+                      ✓
+                    </motion.span>
+                  )}
+                </button>
+              </div>
             </div>
           </motion.div>
         );
@@ -395,15 +413,15 @@ export default function Contact() {
               </p>
             </div>
 
-            {/* Website */}
-            {hasService('website') && (
+            {/* Optional URL when an existing system is part of the project context */}
+            {needsContextUrl && (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.05 }}
               >
                 <label className="block text-sm font-medium text-[var(--text-primary)] mb-2">
-                  🌐 What&apos;s your current website URL?
+                  🔗 Is there an existing site, app or system this should connect to? (optional)
                 </label>
                 <input
                   type="url"
@@ -415,8 +433,8 @@ export default function Contact() {
               </motion.div>
             )}
 
-            {/* SMS & Lead Automation → Tools */}
-            {hasService('sms-leads') && (
+            {/* Existing tools */}
+            {needsTools && (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -433,8 +451,8 @@ export default function Contact() {
               </motion.div>
             )}
 
-            {/* AI Agents → Tasks */}
-            {hasService('ai-agents') && (
+            {/* Agent responsibilities */}
+            {needsAgentTasks && (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -451,42 +469,8 @@ export default function Contact() {
               </motion.div>
             )}
 
-            {/* SEO / AEO */}
-            {(hasService('seo-aeo') || hasService('local-seo')) && (
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="space-y-4"
-              >
-                <div>
-                  <label className="block text-sm font-medium text-[var(--text-primary)] mb-3">
-                    🔍 What&apos;s your target market?
-                  </label>
-                  <ChipSelect
-                    options={SEO_MARKETS}
-                    selected={formData.seoMarket ? [formData.seoMarket] : []}
-                    onToggle={(val) => updateField('seoMarket', formData.seoMarket === val ? '' : val)}
-                    multi={false}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-[var(--text-primary)] mb-2">
-                    Website URL (if you have one)
-                  </label>
-                  <input
-                    type="url"
-                    value={formData.seoUrl}
-                    onChange={(e) => updateField('seoUrl', e.target.value)}
-                    placeholder="https://yoursite.com"
-                    className="w-full px-4 py-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-primary)] text-sm placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none transition-colors"
-                  />
-                </div>
-              </motion.div>
-            )}
-
-            {/* Custom Software */}
-            {hasService('custom-software') && (
+            {/* Build details */}
+            {needsBuildDetails && (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -499,27 +483,27 @@ export default function Contact() {
                   value={formData.customDesc}
                   onChange={(e) => updateField('customDesc', e.target.value)}
                   rows={3}
-                  placeholder="Internal dashboard, API integration, mobile app..."
+                  placeholder="Internal dashboard, workflow app, API integration..."
                   className="w-full px-4 py-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-primary)] text-sm placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-none"
                 />
               </motion.div>
             )}
 
-            {/* Something Else */}
-            {hasService('other') && (
+            {/* Not sure yet */}
+            {hasService(NOT_SURE_ID) && (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 }}
               >
                 <label className="block text-sm font-medium text-[var(--text-primary)] mb-2">
-                  💡 Tell us what you have in mind
+                  💡 Tell us what you are trying to improve
                 </label>
                 <textarea
                   value={formData.otherDesc}
                   onChange={(e) => updateField('otherDesc', e.target.value)}
                   rows={3}
-                  placeholder="We're open to anything — surprise us..."
+                  placeholder="Describe the workflow, bottleneck or idea..."
                   className="w-full px-4 py-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-primary)] text-sm placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-none"
                 />
               </motion.div>
@@ -528,7 +512,7 @@ export default function Contact() {
             {/* If nothing needs follow-up, show a brief message */}
             {!needsFollowUp && (
               <p className="text-sm text-[var(--text-muted)]">
-                No additional details needed — let&apos;s get your info!
+                No additional details needed. Let&apos;s get your info!
               </p>
             )}
           </motion.div>
@@ -547,7 +531,7 @@ export default function Contact() {
             transition={{ duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
           >
             <h3 className="text-xl font-semibold text-[var(--text-primary)] mb-2">
-              Almost there — how do we reach you?
+              Almost there. How do we reach you?
             </h3>
             <p className="text-sm text-[var(--text-muted)] mb-6">
               We&apos;ll reach out within 1 business day. No spam, ever.
@@ -627,10 +611,13 @@ export default function Contact() {
                 <span className="text-xs font-mono text-[var(--accent)] block mb-2">Services</span>
                 <div className="flex flex-wrap gap-2">
                   {formData.services.map((id) => {
-                    const svc = SERVICE_OPTIONS.find((s) => s.id === id);
-                    return svc ? (
+                    const label =
+                      id === NOT_SURE_ID
+                        ? 'Not Sure Yet'
+                        : SERVICE_OPTIONS.find((service) => service.id === id)?.shortName;
+                    return label ? (
                       <span key={id} className="tag">
-                        {svc.emoji} {svc.label}
+                        {label}
                       </span>
                     ) : null;
                   })}
@@ -638,12 +625,12 @@ export default function Contact() {
               </div>
 
               {/* Dynamic details */}
-              {(formData.websiteUrl || formData.tools.length > 0 || formData.agentTasks.length > 0 || formData.seoMarket || formData.seoUrl || formData.customDesc || formData.otherDesc) && (
+              {(formData.websiteUrl || formData.tools.length > 0 || formData.agentTasks.length > 0 || formData.customDesc || formData.otherDesc) && (
                 <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4 space-y-3">
                   <span className="text-xs font-mono text-[var(--accent)] block">Details</span>
                   {formData.websiteUrl && (
                     <p className="text-sm text-[var(--text-secondary)]">
-                      <span className="text-[var(--text-muted)]">Website:</span> {formData.websiteUrl}
+                      <span className="text-[var(--text-muted)]">Project context URL:</span> {formData.websiteUrl}
                     </p>
                   )}
                   {formData.tools.length > 0 && (
@@ -656,24 +643,14 @@ export default function Contact() {
                       <span className="text-[var(--text-muted)]">Agent tasks:</span> {formData.agentTasks.join(', ')}
                     </p>
                   )}
-                  {formData.seoMarket && (
-                    <p className="text-sm text-[var(--text-secondary)]">
-                      <span className="text-[var(--text-muted)]">Market:</span> {formData.seoMarket}
-                    </p>
-                  )}
-                  {formData.seoUrl && (
-                    <p className="text-sm text-[var(--text-secondary)]">
-                      <span className="text-[var(--text-muted)]">SEO URL:</span> {formData.seoUrl}
-                    </p>
-                  )}
                   {formData.customDesc && (
                     <p className="text-sm text-[var(--text-secondary)]">
-                      <span className="text-[var(--text-muted)]">Custom build:</span> {formData.customDesc}
+                      <span className="text-[var(--text-muted)]">Build details:</span> {formData.customDesc}
                     </p>
                   )}
                   {formData.otherDesc && (
                     <p className="text-sm text-[var(--text-secondary)]">
-                      <span className="text-[var(--text-muted)]">Other:</span> {formData.otherDesc}
+                      <span className="text-[var(--text-muted)]">Project notes:</span> {formData.otherDesc}
                     </p>
                   )}
                 </div>
@@ -689,6 +666,14 @@ export default function Contact() {
                 )}
               </div>
             </div>
+
+            <p className="text-xs text-[var(--text-muted)] mb-4">
+              By sending this form, you agree that MR Agentix may use these details to respond to your request. See our{' '}
+              <a href="/privacy" className="text-[var(--accent)] hover:underline">
+                privacy notice
+              </a>
+              .
+            </p>
 
             {status === 'error' && (
               <p className="text-sm text-red-400 mb-4" role="alert">
@@ -723,14 +708,14 @@ export default function Contact() {
           <AnimatedContent delay={0.4}>
             <div className="text-center mt-8">
               <p className="text-sm text-[var(--text-secondary)] mb-4">
-                We&apos;ll be in touch within 24 hours. In the meantime —
+                We&apos;ll be in touch within 24 hours. In the meantime:
               </p>
               <div className="flex flex-wrap justify-center gap-4">
                 <a href="#projects" className="btn btn--ghost btn--sm">
                   See Our Work
                 </a>
-                <a href="#open-source" className="btn btn--ghost btn--sm">
-                  Explore Open Source
+                <a href="/services" className="btn btn--ghost btn--sm">
+                  Explore Services
                 </a>
               </div>
             </div>
@@ -756,14 +741,26 @@ export default function Contact() {
               Stop doing manually what <span className="text-gradient">AI can handle.</span>
             </>
           }
-          lede="Every hour your team spends on repetitive tasks is an hour lost to growth. Tell us what needs automating — we'll show you how to get it done in weeks, not months."
+          lede="Every hour your team spends on repetitive tasks is an hour lost to growth. Tell us what needs automating and we'll show you how to get it done in weeks, not months."
         />
 
         <AnimatedContent delay={0.15}>
-          <div className="grid lg:grid-cols-5 gap-8" ref={formRef}>
+          <div className="grid items-start gap-8 lg:grid-cols-5">
             {/* Interactive form */}
             <div className="lg:col-span-3">
-              <div className="card p-6 md:p-8">
+              <div className="card p-6 md:p-8" onKeyDown={handleFormKeyDown}>
+                <div className="absolute left-[-10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+                  <label htmlFor="company-website">Leave this field blank</label>
+                  <input
+                    id="company-website"
+                    name="companyWebsite"
+                    type="text"
+                    value={formData.companyWebsite}
+                    onChange={(e) => updateField('companyWebsite', e.target.value)}
+                    autoComplete="off"
+                    tabIndex={-1}
+                  />
+                </div>
                 <ProgressBar step={step} total={TOTAL_STEPS} />
 
                 <div className="min-h-[320px] relative">
@@ -843,7 +840,7 @@ export default function Contact() {
 
             {/* Info card */}
             <div className="lg:col-span-2">
-              <div className="card p-6 sticky top-24">
+              <div className="card p-6 lg:sticky lg:top-24">
                 <h3 className="text-lg font-semibold text-[var(--text-primary)] mb-4">Get in Touch</h3>
                 <a
                   href="mailto:hello@mragentix.ai"
@@ -868,7 +865,7 @@ export default function Contact() {
                   </li>
                   <li className="flex gap-2">
                     <span className="text-[var(--accent)] font-mono font-bold flex-shrink-0">2.</span>
-                    30-minute discovery call — no pitch deck
+                    30-minute discovery call, no pitch deck
                   </li>
                   <li className="flex gap-2">
                     <span className="text-[var(--accent)] font-mono font-bold flex-shrink-0">3.</span>
@@ -882,15 +879,18 @@ export default function Contact() {
                     <span className="text-xs font-mono text-[var(--accent)] block mb-2">Your selections</span>
                     <div className="flex flex-wrap gap-1.5">
                       {formData.services.map((id) => {
-                        const svc = SERVICE_OPTIONS.find((s) => s.id === id);
-                        return svc ? (
+                        const label =
+                          id === NOT_SURE_ID
+                            ? 'Not Sure Yet'
+                            : SERVICE_OPTIONS.find((service) => service.id === id)?.shortName;
+                        return label ? (
                           <motion.span
                             key={id}
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             className="tag"
                           >
-                            {svc.emoji} {svc.label}
+                            {label}
                           </motion.span>
                         ) : null;
                       })}

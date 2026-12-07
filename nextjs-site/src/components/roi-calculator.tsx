@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import AnimatedContent from '@/components/ui/animated-content';
 import AnimatedNumber from '@/components/ui/animated-number';
 import SectionHeader from '@/components/ui/section-header';
-import StarBorder from '@/components/ui/star-border';
 
 const WEEKS = 52;
 const RECLAIM = 0.8; // share of manual work automation typically handles
@@ -75,7 +74,7 @@ export default function RoiCalculator() {
               What could you <span className="text-gradient">stop doing?</span>
             </>
           }
-          lede="Drag the sliders to match your team. This is the repetitive work we typically automate away — and what it’s quietly costing you every year."
+          lede="Drag the sliders to match your team. This is the repetitive work we typically automate away, and what it’s quietly costing you every year."
         />
 
         <AnimatedContent delay={0.1}>
@@ -138,9 +137,9 @@ export default function RoiCalculator() {
               </div>
 
               <div className="mt-7">
-                <StarBorder as="a" href="#contact" color="#00e5a0" speed="5s" className="!rounded-xl">
-                  <span className="px-5 py-2.5 font-semibold">Automate this →</span>
-                </StarBorder>
+                <a href="#contact" className="btn btn--outline min-h-11">
+                  Automate this{'\u00a0'}→
+                </a>
               </div>
             </div>
           </div>
