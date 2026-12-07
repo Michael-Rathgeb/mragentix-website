@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'MR Agentix — AI Automation & Agentic Workflows';
+export const alt = 'MR Agentix | Custom AI Agents & Software';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -44,10 +44,10 @@ export default function OpenGraphImage() {
             We build the agents that do the work.
           </div>
           <div style={{ display: 'flex', fontSize: 30, color: '#8b949e', maxWidth: 880 }}>
-            AI automation, agentic workflows & intelligent web systems.
+            Build it, run it, or teach it: AI agents & custom software.
           </div>
           <div style={{ display: 'flex', gap: 14 }}>
-            {['AI Agents', 'Automation', 'Websites', 'SEO / AEO', 'SMS & Leads'].map((t) => (
+            {['Build', 'Run', 'Advise', 'AI Agents', 'Web Apps'].map((t) => (
               <div
                 key={t}
                 style={{

@@ -1,13 +1,13 @@
 'use client';
 
-import CountUp from '@/components/ui/count-up';
 import AnimatedContent from '@/components/ui/animated-content';
 
+// Qualitative only: no figures until they are verified (T04).
 const STATS = [
-  { number: 47, suffix: '+', label: 'Workflows shipped' },
-  { number: 13, suffix: '', label: 'Agents in production' },
-  { number: 3, suffix: '', label: 'npm packages' },
-  { number: 4, suffix: '', label: 'LLM providers' },
+  { value: 'Agents', label: 'built + operated' },
+  { value: 'Automations', label: 'end to end' },
+  { value: 'Integrations', label: 'CRM + APIs' },
+  { value: 'Reporting', label: 'briefs + dashboards' },
 ];
 
 export default function ProofBar() {
@@ -20,25 +20,22 @@ export default function ProofBar() {
         aria-hidden
       />
       <div className="container py-10">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-y-8 gap-x-6 items-center">
-          {/* Live tag */}
-          <AnimatedContent delay={0}>
-            <div className="flex items-center gap-2">
-              <span className="divider-status__led" />
-              <span className="font-[var(--font-mono)] text-xs uppercase tracking-[0.15em] text-[var(--text-secondary)]">
-                systems · operational
-              </span>
-            </div>
-          </AnimatedContent>
+        {/* Live tag */}
+        <AnimatedContent delay={0}>
+          <div className="mb-6 flex items-center gap-2">
+            <span className="divider-status__led" />
+            <span className="font-[var(--font-mono)] text-xs uppercase tracking-[0.15em] text-[var(--text-secondary)]">
+              systems · operational
+            </span>
+          </div>
+        </AnimatedContent>
 
+        <div className="grid grid-cols-2 items-start gap-x-6 gap-y-8 md:grid-cols-3 xl:grid-cols-5">
           {STATS.map((stat, i) => (
             <AnimatedContent key={i} delay={0.05 * (i + 1)}>
               <div className="space-y-1">
-                <div className="flex items-baseline gap-0.5">
-                  <span className="metric-number text-gradient">
-                    <CountUp to={stat.number} duration={2.2} />
-                  </span>
-                  <span className="text-2xl font-bold text-[var(--accent)]">{stat.suffix}</span>
+                <div className="whitespace-nowrap text-xl font-bold leading-tight text-gradient md:text-2xl">
+                  {stat.value}
                 </div>
                 <span className="block text-xs text-[var(--text-muted)] font-[var(--font-mono)] uppercase tracking-wide">
                   {stat.label}
@@ -47,9 +44,9 @@ export default function ProofBar() {
             </AnimatedContent>
           ))}
 
-          <AnimatedContent delay={0.3}>
-            <div className="col-span-2 md:col-span-1 md:text-right space-y-1">
-              <div className="text-xl md:text-2xl font-bold text-[var(--text-primary)] leading-tight">
+          <AnimatedContent className="col-span-2 md:col-span-1" delay={0.3}>
+            <div className="space-y-1 xl:text-right">
+              <div className="whitespace-nowrap text-lg font-bold leading-tight text-[var(--text-primary)]">
                 St. Louis <span className="text-[var(--accent)]">→</span> Nationwide
               </div>
               <span className="block text-xs text-[var(--text-muted)] font-[var(--font-mono)] uppercase tracking-wide">

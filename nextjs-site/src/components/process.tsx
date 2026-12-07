@@ -5,11 +5,12 @@ import { motion, useScroll, useTransform, useMotionValueEvent } from 'motion/rea
 import AnimatedContent from '@/components/ui/animated-content';
 import SpotlightCard from '@/components/ui/spotlight-card';
 import SectionHeader from '@/components/ui/section-header';
+import { StackGroups } from '@/components/stack';
 
 const STEPS = [
-  { number: '01', title: 'Discovery', meta: '~48 hours', desc: 'We audit your current workflow, tools, and goals. Free, no pitch deck.' },
-  { number: '02', title: 'Architecture', meta: '~1 week', desc: 'We design the system: which agents, what triggers, what outputs.' },
-  { number: '03', title: 'Build', meta: '2–4 weeks', desc: 'Rapid development with weekly check-ins. No black boxes — you see everything.' },
+  { number: '01', title: 'Discovery', meta: 'free call', desc: 'We audit your current workflow, tools, and goals. Free, no pitch deck.' },
+  { number: '02', title: 'Architecture', meta: 'written plan', desc: 'We design the system: which agents, what triggers, what outputs.' },
+  { number: '03', title: 'Build', meta: 'weekly check-ins', desc: 'Built in small steps you can see and test. No black boxes: you see everything.' },
   { number: '04', title: 'Deploy & Automate', meta: 'ongoing', desc: 'Ship it, monitor it, hand off documentation. Or we run it for you.' },
 ];
 
@@ -41,13 +42,13 @@ export default function Process() {
           eyebrow="// the process"
           title={
             <>
-              Live in weeks, <span className="text-gradient">not quarters.</span>
+              From first call <span className="text-gradient">to production.</span>
             </>
           }
           lede="A tight four-step loop from first call to a system running in production. Watch the rail fill as you scroll."
         />
 
-        <div ref={ref} className="relative pl-12">
+        <div ref={ref} className="relative pl-14">
           {/* rail + scroll-linked fill */}
           <div className="absolute left-5 top-3 bottom-3 w-px bg-[var(--border)]" aria-hidden>
             <motion.div
@@ -60,17 +61,17 @@ export default function Process() {
             />
           </div>
 
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-3 md:gap-5">
             {STEPS.map((step, i) => (
               <AnimatedContent key={i} delay={i * 0.08} distance={24}>
                 <div className="relative">
                   <div
                     data-step-dot
                     className="timeline__node"
-                    style={{ left: 20, top: 24 }}
+                    style={{ left: -36, top: 24 }}
                     aria-hidden
                   />
-                  <SpotlightCard className="card p-5" spotlightColor="rgba(0, 229, 160, 0.07)">
+                  <SpotlightCard className="card p-4 md:p-5" spotlightColor="rgba(0, 229, 160, 0.07)">
                     <div className="flex items-center justify-between gap-3 mb-1.5 flex-wrap">
                       <h3 className="flex items-center gap-3 text-base md:text-lg font-semibold text-[var(--text-primary)]">
                         <span className="font-[var(--font-mono)] text-[var(--accent)]">{step.number}</span>
@@ -84,6 +85,16 @@ export default function Process() {
               </AnimatedContent>
             ))}
           </div>
+        </div>
+
+        {/* The homepage's one stack display (#stack keeps old links and the ⌘K entry working). */}
+        <div id="stack" className="mt-14 scroll-mt-24">
+          <AnimatedContent>
+            <h3 className="font-[var(--font-mono)] text-xs uppercase tracking-[0.15em] text-[var(--text-secondary)] mb-5">
+              {'// built with'}
+            </h3>
+            <StackGroups />
+          </AnimatedContent>
         </div>
       </div>
     </section>

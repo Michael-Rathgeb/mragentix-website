@@ -15,7 +15,7 @@ import {
 } from 'ogl';
 
 /* -------------------------------------------------------------------------- */
-/*  GLSL — shared 3D simplex noise (Ashima / Stefan Gustavson, MIT)           */
+/*  GLSL: shared 3D simplex noise (Ashima / Stefan Gustavson, MIT)           */
 /* -------------------------------------------------------------------------- */
 
 const NOISE_GLSL = /* glsl */ `
@@ -217,6 +217,7 @@ function makeRing(count: number, radius: number) {
 
 export default function HeroScene({ className = '' }: { className?: string }) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const [contextVersion, setContextVersion] = useState(0);
   const [lowEnd] = useState(() => {
     if (typeof window === 'undefined') return false;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -232,17 +233,23 @@ export default function HeroScene({ className = '' }: { className?: string }) {
     const mount = mountRef.current;
     if (!mount) return;
 
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let renderer: Renderer;
+    try {
+      renderer = new Renderer({
+        alpha: true,
+        antialias: true,
+        depth: true,
+        dpr: Math.min(window.devicePixelRatio || 1, 1.5),
+      });
+    } catch {
+      mount?.classList.add('hero-poster');
+      return;
+    }
 
-    const renderer = new Renderer({
-      alpha: true,
-      antialias: true,
-      depth: true,
-      dpr: Math.min(window.devicePixelRatio || 1, 1.5),
-    });
     const gl = renderer.gl;
     gl.clearColor(0, 0, 0, 0);
     mount.appendChild(gl.canvas);
+    mount.classList.remove('hero-poster');
 
     const camera = new Camera(gl, { fov: 42, near: 0.1, far: 100, aspect: 1 });
     camera.position.set(0, 0, 4.4);
@@ -357,7 +364,7 @@ export default function HeroScene({ className = '' }: { className?: string }) {
       const w = mount.clientWidth;
       const h = mount.clientHeight;
       renderer.setSize(w, h);
-      camera.aspect = w / h;
+      camera.aspect = w / Math.max(h, 1);
       camera.perspective();
     }
     resize();
@@ -380,11 +387,25 @@ export default function HeroScene({ className = '' }: { className?: string }) {
 
     // ---- Animation loop ----
     let raf = 0;
+    let isIntersecting = true;
+    let isDocumentVisible = document.visibilityState === 'visible';
+    let contextLost = false;
     const t0 = performance.now();
-    const render = (now: number) => {
-      raf = requestAnimationFrame(render);
-      // pause the GPU once the hero has scrolled out of view
-      if (window.scrollY > window.innerHeight * 1.05) return;
+
+    function shouldAnimate() {
+      return isIntersecting && isDocumentVisible && !contextLost;
+    }
+
+    function stopAnimation() {
+      if (!raf) return;
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+
+    function render(now: number) {
+      raf = 0;
+      if (!shouldAnimate()) return;
+
       const t = (now - t0) / 1000;
 
       // shared time on all programs
@@ -397,34 +418,71 @@ export default function HeroScene({ className = '' }: { className?: string }) {
       coreGroup.rotation.y = t * 0.12;
       ring.rotation.y = t * 0.22;
 
-      // camera parallax (eased, mouse only — no scroll linkage)
+      // camera parallax (eased, mouse only, no scroll linkage)
       camPos.set(mx * 0.9, -my * 0.6, 4.4);
       cur.lerp(camPos, 0.04);
       camera.position.copy(cur);
       camera.lookAt(target);
 
       renderer.render({ scene, camera });
-    };
 
-    if (reduceMotion) {
-      // render a single calm frame
-      coreProgram.uniforms.uTime.value = 0.5;
-      wireProgram.uniforms.uTime.value = 0.5;
-      ringProgram.uniforms.uTime.value = 0.5;
-      starProgram.uniforms.uTime.value = 0.5;
-      renderer.render({ scene, camera });
-    } else {
       raf = requestAnimationFrame(render);
     }
 
+    function startAnimation() {
+      if (!raf && shouldAnimate()) raf = requestAnimationFrame(render);
+    }
+
+    function syncAnimation() {
+      if (shouldAnimate()) startAnimation();
+      else stopAnimation();
+    }
+
+    function onVisibilityChange() {
+      isDocumentVisible = document.visibilityState === 'visible';
+      syncAnimation();
+    }
+
+    function onContextLost(event: Event) {
+      event.preventDefault();
+      contextLost = true;
+      stopAnimation();
+      mount?.classList.add('hero-poster');
+    }
+
+    function onContextRestored() {
+      contextLost = false;
+      setContextVersion((version) => version + 1);
+    }
+
+    gl.canvas.addEventListener('webglcontextlost', onContextLost);
+    gl.canvas.addEventListener('webglcontextrestored', onContextRestored);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver((entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            isIntersecting = entry.isIntersecting;
+            syncAnimation();
+          });
+    intersectionObserver?.observe(mount);
+    startAnimation();
+
     return () => {
-      cancelAnimationFrame(raf);
+      stopAnimation();
       ro.disconnect();
+      intersectionObserver?.disconnect();
       window.removeEventListener('pointermove', onMove);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      gl.canvas.removeEventListener('webglcontextlost', onContextLost);
+      gl.canvas.removeEventListener('webglcontextrestored', onContextRestored);
       if (mount && gl.canvas.parentNode === mount) mount.removeChild(gl.canvas);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      if (!contextLost) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
-  }, [lowEnd]);
+  }, [contextVersion, lowEnd]);
 
   if (lowEnd) {
     return <div className={`hero-poster ${className}`} aria-hidden="true" />;

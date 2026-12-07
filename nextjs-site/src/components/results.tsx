@@ -1,70 +1,53 @@
-'use client';
-
+import Link from 'next/link';
 import AnimatedContent from '@/components/ui/animated-content';
 import SectionHeader from '@/components/ui/section-header';
+import SpotlightCard from '@/components/ui/spotlight-card';
+import { PROOF, publishedTestimonials, type ProofItem } from '@/content/proof';
 
-interface Testimonial {
-  before: string;
-  after: string;
-  name: string;
-  role: string;
-  outcome: string;
-}
+// Server component on purpose: the register's `source` notes stay out of the
+// client bundle. Only the rendered fields reach the browser.
 
-const METRICS = [
-  { value: '47s', label: 'avg lead response' },
-  { value: '+31%', label: 'close-rate lift' },
-  { value: '340+', label: 'pages / week' },
-  { value: '12h+', label: 'reclaimed / week' },
-];
+function ProofCard({ item }: { item: ProofItem }) {
+  const external = item.href.startsWith('http');
+  const cta = external ? 'View the repo ↗' : 'Read the case study →';
+  const body = (
+    <>
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <span className="tag">{item.kind === 'case-study' ? 'case study' : 'public build'}</span>
+        <span className="font-[var(--font-mono)] text-[0.65rem] text-[var(--text-muted)]">
+          verified {item.verified}
+        </span>
+      </div>
+      <p className="text-2xl font-bold text-[var(--accent)] mb-1">{item.stat}</p>
+      <p className="text-sm font-semibold text-[var(--text-primary)] mb-2">{item.project}</p>
+      <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-5">{item.claim}</p>
+      <span className="mt-auto text-sm font-medium text-[var(--accent)] group-hover:underline">{cta}</span>
+    </>
+  );
 
-const TESTIMONIALS: Testimonial[] = [
-  {
-    before: 'Our team spent 12+ hours a week manually qualifying leads from web forms and phone calls.',
-    after: 'MR Agentix built us an AI lead qualification agent. Response time dropped from 4 hours to 47 seconds. Our close rate jumped 31% in the first month.',
-    name: 'Sarah Mitchell',
-    role: 'Operations Director, Midwest Property Group',
-    outcome: '+31% close rate',
-  },
-  {
-    before: 'We were paying $2,400/month for an SEO agency that sent us spreadsheets. Rankings barely moved.',
-    after: "Their AEO system generated 340+ optimized pages with schema markup in a single week. We're in the map pack for 23 new keywords — and climbing.",
-    name: 'Jason Torres',
-    role: 'Owner, Torres HVAC Services — Austin, TX',
-    outcome: '23 new keywords',
-  },
-  {
-    before: 'Our intake process was a mess — sticky notes, missed follow-ups, and leads going cold overnight.',
-    after: 'Now every lead gets an instant SMS response, a smart drip sequence, and auto-routing to the right team member. We booked 19 extra appointments in the first two weeks.',
-    name: 'Dr. Lisa Chen',
-    role: 'Practice Manager, Lakewood Dental — St. Louis, MO',
-    outcome: '+19 appointments',
-  },
-];
-
-function initials(name: string) {
-  return name
-    .replace(/^Dr\.\s*/, '')
-    .split(' ')
-    .slice(0, 2)
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase();
-}
-
-function Stars() {
   return (
-    <div className="flex gap-0.5 text-[var(--accent)]" aria-label="5 out of 5 stars">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <svg key={i} width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-        </svg>
-      ))}
-    </div>
+    <SpotlightCard className="card h-full" spotlightColor="rgba(0, 229, 160, 0.08)">
+      {external ? (
+        <a
+          href={item.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group flex flex-col h-full p-6 no-underline"
+        >
+          {body}
+        </a>
+      ) : (
+        <Link href={item.href} className="group flex flex-col h-full p-6 no-underline">
+          {body}
+        </Link>
+      )}
+    </SpotlightCard>
   );
 }
 
 export default function Results() {
+  const testimonials = publishedTestimonials();
+
   return (
     <section id="results" className="section section--surface">
       <div className="section__bg">
@@ -75,65 +58,40 @@ export default function Results() {
           eyebrow="// the proof"
           title={
             <>
-              The results <span className="text-gradient">speak.</span>
+              Receipts, not <span className="text-gradient">testimonials.</span>
             </>
           }
-          lede="Before → after, in our clients' own words. Same businesses, same markets — minus the manual grind."
+          lede="Every number here was read from code, a public repo or a running system, and carries the date it was checked. Each one links to the build behind it."
         />
 
-        <AnimatedContent delay={0.1}>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
-            {METRICS.map((m) => (
-              <div key={m.label} className="card p-5 text-center">
-                <div className="text-2xl md:text-3xl font-bold text-[var(--accent)]">{m.value}</div>
-                <div className="text-xs text-[var(--text-muted)] font-[var(--font-mono)] uppercase mt-1">{m.label}</div>
-              </div>
-            ))}
-          </div>
-        </AnimatedContent>
-
-        <div className="grid md:grid-cols-3 gap-6 mb-10">
-          {TESTIMONIALS.map((t, i) => (
-            <AnimatedContent key={i} delay={i * 0.12}>
-              <div className="card p-6 h-full flex flex-col">
-                <div className="flex items-center justify-between mb-4">
-                  <Stars />
-                  <span className="tag">{t.outcome}</span>
-                </div>
-
-                <div className="flex-1 space-y-3 mb-5">
-                  <div>
-                    <span className="font-[var(--font-mono)] text-[0.62rem] uppercase tracking-wide text-[var(--text-muted)]">before</span>
-                    <p className="text-sm text-[var(--text-secondary)]">{t.before}</p>
-                  </div>
-                  <div className="flex justify-center">
-                    <span className="text-[var(--accent)]" aria-hidden>↓</span>
-                  </div>
-                  <div>
-                    <span className="font-[var(--font-mono)] text-[0.62rem] uppercase tracking-wide text-[var(--accent)]">after</span>
-                    <p className="text-sm text-[var(--text-primary)]">{t.after}</p>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-[var(--border)] flex items-center gap-3">
-                  <span className="avatar-initials">{initials(t.name)}</span>
-                  <div>
-                    <span className="block text-sm font-semibold text-[var(--text-primary)]">{t.name}</span>
-                    <span className="block text-xs text-[var(--text-muted)]">{t.role}</span>
-                  </div>
-                </div>
-              </div>
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {PROOF.map((item, i) => (
+            <AnimatedContent key={item.id} delay={(i % 3) * 0.08} className="h-full">
+              <ProofCard item={item} />
             </AnimatedContent>
           ))}
         </div>
 
-        <AnimatedContent delay={0.3}>
-          <div className="flex flex-wrap justify-center items-center gap-3 text-sm text-[var(--text-secondary)]">
-            <span>Built 47+ automated workflows</span>
-            <span className="text-[var(--text-muted)]" aria-hidden>·</span>
-            <span>13 AI agents in production</span>
-            <span className="text-[var(--text-muted)]" aria-hidden>·</span>
-            <span>Based in St. Louis, MO</span>
+        {testimonials.length > 0 && (
+          <div className="grid md:grid-cols-2 gap-5 mt-10">
+            {testimonials.map((t, i) => (
+              <AnimatedContent key={t.name} delay={(i % 2) * 0.08}>
+                <figure className="card p-6 h-full">
+                  <blockquote className="text-[var(--text-primary)] leading-relaxed mb-4">
+                    &ldquo;{t.quote}&rdquo;
+                  </blockquote>
+                  <figcaption className="text-sm text-[var(--text-secondary)]">
+                    <span className="font-semibold text-[var(--text-primary)]">{t.name}</span>, {t.role}
+                  </figcaption>
+                </figure>
+              </AnimatedContent>
+            ))}
+          </div>
+        )}
+
+        <AnimatedContent delay={0.2}>
+          <div className="mt-10 flex flex-wrap justify-center items-center gap-3">
+            <Link href="/work" className="btn btn--ghost">See all case studies</Link>
           </div>
         </AnimatedContent>
       </div>

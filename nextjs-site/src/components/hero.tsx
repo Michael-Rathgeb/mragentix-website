@@ -2,10 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { motion, type Variants } from 'motion/react';
-import StarBorder from '@/components/ui/star-border';
 import AnimatedContent from '@/components/ui/animated-content';
-import MagneticButton from '@/components/ui/magnetic-button';
-import TiltCard from '@/components/ui/tilt-card';
 import Terminal from '@/components/terminal';
 
 const HeroScene = dynamic(() => import('@/components/hero-scene'), { ssr: false });
@@ -15,16 +12,16 @@ const HEADLINE = ['We', 'build', 'the', 'agents', 'that', 'do', 'the', 'work.'];
 const container: Variants = {
   hidden: {},
   show: {
-    transition: { staggerChildren: 0.075, delayChildren: 0.15 },
+    transition: { staggerChildren: 0.025 },
   },
 };
 
 const word: Variants = {
-  hidden: { opacity: 0, y: '0.5em' },
+  hidden: { opacity: 1, y: 0 },
   show: {
     opacity: 1,
-    y: '0em',
-    transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] },
+    y: 0,
+    transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] },
   },
 };
 
@@ -41,6 +38,10 @@ export default function Hero() {
       <div className="hero-grid absolute inset-0 z-[1] pointer-events-none" aria-hidden />
       <div className="hero-vignette absolute inset-0 z-[1] pointer-events-none" aria-hidden />
       <div className="hero-glow absolute inset-0 z-[1] pointer-events-none" aria-hidden />
+      <div
+        className="pointer-events-none absolute inset-0 z-[2] bg-[radial-gradient(ellipse_140%_80%_at_18%_48%,rgba(13,17,23,0.98)_0%,rgba(13,17,23,0.92)_48%,rgba(13,17,23,0.5)_64%,transparent_80%)] lg:bg-[radial-gradient(ellipse_70%_72%_at_18%_50%,rgba(13,17,23,0.98)_0%,rgba(13,17,23,0.92)_45%,rgba(13,17,23,0.48)_60%,transparent_74%)]"
+        aria-hidden
+      />
 
       <div className="container relative z-10">
         <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-10 lg:gap-8 items-center">
@@ -49,7 +50,7 @@ export default function Hero() {
             variants={container}
             initial="hidden"
             animate="show"
-            className="max-w-2xl"
+            className="relative isolate max-w-2xl"
           >
             <motion.div variants={word} className="mb-6">
               <span className="hero-pill">
@@ -58,7 +59,10 @@ export default function Hero() {
               </span>
             </motion.div>
 
-            <h1 className="text-[2.6rem] sm:text-6xl lg:text-[4.4rem] font-bold leading-[1.02] tracking-tight text-gradient">
+            <h1
+              aria-label={HEADLINE.join(' ')}
+              className="text-[2.6rem] sm:text-6xl lg:text-[4.4rem] font-bold leading-[1.02] tracking-tight text-[var(--text-primary)]"
+            >
               {HEADLINE.map((w, i) => (
                 <motion.span
                   key={i}
@@ -74,77 +78,52 @@ export default function Hero() {
               variants={word}
               className="mt-6 text-lg md:text-xl text-[var(--text-secondary)] max-w-xl leading-relaxed"
             >
-              AI automation, agentic workflows, and intelligent web systems for
-              businesses ready to scale{' '}
+              Custom AI agents, the workspaces they run on, and the web apps, internal tools and CRMs
+              around them, for businesses ready to scale{' '}
               <span className="text-[var(--text-primary)]">without adding headcount.</span>
             </motion.p>
 
-            <motion.div variants={word} className="flex flex-wrap gap-4 mt-9">
-              <MagneticButton strength={0.4}>
-                <StarBorder
-                  as="a"
-                  href="#contact"
-                  color="#00e5a0"
-                  speed="5s"
-                  className="!rounded-xl hero-cta"
-                >
-                  <span className="px-5 py-2.5 font-semibold inline-flex items-center gap-2">
-                    Book a Free Discovery Call
-                    <span className="hero-cta__arrow">→</span>
-                  </span>
-                </StarBorder>
-              </MagneticButton>
-              <a href="#services" className="btn btn--ghost btn--lg">
+            <motion.div variants={word} className="mt-9 flex flex-wrap items-center gap-4">
+              <a href="#contact" className="btn btn--primary h-14 whitespace-nowrap">
+                Book a Free Discovery Call →
+              </a>
+              <a href="#services" className="btn btn--ghost h-14 whitespace-nowrap">
                 See what we build
               </a>
             </motion.div>
 
             <motion.div variants={word} className="flex items-center gap-4 mt-8">
-              <div className="flex -space-x-2" aria-hidden>
-                {['🏢', '🏗️', '🏥', '🍽️', '⚖️'].map((e, i) => (
-                  <span
-                    key={i}
-                    className="w-9 h-9 rounded-full grid place-items-center bg-[var(--bg-elevated)] border border-[var(--border)] text-sm"
-                  >
-                    {e}
-                  </span>
-                ))}
-              </div>
               <span className="text-sm text-[var(--text-secondary)]">
-                Trusted across{' '}
-                <span className="text-[var(--text-primary)] font-semibold">12 industries</span>
+                Agents, apps and internal tools,{' '}
+                <span className="text-[var(--text-primary)] font-semibold">built and run end to end</span>
               </span>
             </motion.div>
 
-            <motion.p variants={word} className="mt-6 text-xs text-[var(--text-muted)] font-[var(--font-mono)]">
-              {'// free discovery call · no pitch deck · ships in weeks, not quarters'}
+            <motion.p variants={word} className="mt-6 text-xs text-[var(--text-secondary)] font-[var(--font-mono)]">
+              {'// free discovery call · no pitch deck · scoped before anything is built'}
             </motion.p>
           </motion.div>
 
           {/* ---- Floating terminal ---- */}
           <AnimatedContent delay={0.25} distance={30} className="relative">
             <div className="hero-terminal-wrap">
-              <motion.div
-                className="hero-terminal-float"
-                animate={{ y: [0, -12, 0] }}
-                transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-              >
-                <TiltCard className="hero-terminal-card">
+              <div>
+                <div className="hero-terminal-card">
                   <Terminal
-                    title="mragentix-cli"
+                    title="lead-agent"
                     animated
                     lines={[
-                      { type: 'command', text: 'mragentix deploy --agent seo-crawler' },
-                      { type: 'success', text: 'Scraping People Also Ask data...' },
-                      { type: 'success', text: 'Clustering 847 questions...' },
-                      { type: 'success', text: 'Generating schema markup...' },
-                      { type: 'success', text: 'Building static site...' },
-                      { type: 'info', text: 'Deployed to mragentix.ai/client/austin-hvac' },
+                      { type: 'command', text: 'run lead-agent --preview' },
+                      { type: 'success', text: 'New form lead received...' },
+                      { type: 'success', text: 'Scoring intent: hot...' },
+                      { type: 'success', text: 'Enriching CRM record...' },
+                      { type: 'success', text: 'Drafting reply with booking link...' },
+                      { type: 'info', text: 'Queued for your approval' },
                       { type: 'cursor' },
                     ]}
                   />
-                </TiltCard>
-              </motion.div>
+                </div>
+              </div>
             </div>
           </AnimatedContent>
         </div>

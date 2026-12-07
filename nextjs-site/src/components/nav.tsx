@@ -1,16 +1,18 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import GlitchText from '@/components/ui/glitch-text';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 
+// '#' links are homepage sections; '/' links are standalone routes.
+// Automation, Process, Stack, agent demo and ROI stay reachable via ⌘K.
 const NAV_LINKS = [
   { href: '#services', label: 'Services' },
-  { href: '#automation', label: 'Automation' },
-  { href: '#how-it-works', label: 'How It Works' },
-  { href: '#stack', label: 'Stack' },
   { href: '#projects', label: 'Projects' },
-  { href: '#open-source', label: 'Open Source' },
-  { href: '#contact', label: 'Contact' },
+  { href: '#icm-assistant', label: 'Assistant' },
+  { href: '#faq', label: 'FAQ' },
+  { href: '/work', label: 'Work' },
+  { href: '/lab', label: 'Lab' },
+  { href: '/about', label: 'About' },
 ];
 
 export default function Nav() {
@@ -42,6 +44,12 @@ export default function Nav() {
   }, []);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  // Escape and backdrop dismissals hand focus back to the toggle, so keyboard users aren't stranded.
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const dismissMenu = useCallback(() => {
+    setMenuOpen(false);
+    toggleRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -51,9 +59,16 @@ export default function Nav() {
         closeMenu();
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dismissMenu();
+    };
     document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, [menuOpen, closeMenu]);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [menuOpen, closeMenu, dismissMenu]);
 
   return (
     <header
@@ -63,17 +78,24 @@ export default function Nav() {
           : 'bg-transparent'
       }`}
     >
+      {/* Dimmed click-to-close backdrop under the open mobile menu (inside the header's stacking context, below its content). */}
+      {menuOpen && (
+        <div
+          className="lg:hidden fixed inset-x-0 top-16 bottom-0 -z-10 bg-black/60"
+          onClick={dismissMenu}
+          aria-hidden
+        />
+      )}
       <div className="container flex items-center justify-between h-16">
         <a href="#" className="flex items-center gap-0 text-lg font-bold text-[var(--text-primary)] no-underline">
-          <GlitchText speed={0.7} enableOnHover className="!text-lg !font-bold !mx-0">
-            MR Agentix
-          </GlitchText>
-          <span className="text-[var(--accent)] animate-pulse">_</span>
+          MR Agentix
+          <span className="text-[var(--accent)]">_</span>
         </a>
 
         <button
           id="nav-toggle"
-          className="md:hidden flex flex-col gap-1.5 p-2"
+          ref={toggleRef}
+          className="lg:hidden flex flex-col gap-1.5 p-2"
           onClick={() => setMenuOpen(!menuOpen)}
           aria-label="Toggle navigation"
           aria-expanded={menuOpen}
@@ -99,30 +121,32 @@ export default function Nav() {
           id="nav-menu"
           className={`${
             menuOpen
-              ? 'flex flex-col absolute top-16 left-0 right-0 bg-[var(--bg-base)]/95 backdrop-blur-md border-b border-[var(--border)] p-6 gap-4'
+              ? 'flex flex-col absolute top-16 left-0 right-0 bg-[var(--bg-base)] border-y border-[var(--border)] shadow-[0_24px_48px_-16px_rgba(0,0,0,0.7)] p-6 gap-4'
               : 'hidden'
-          } md:flex md:static md:flex-row md:items-center md:gap-6 md:p-0 md:bg-transparent md:border-0`}
+          } lg:flex lg:static lg:flex-row lg:items-center lg:gap-6 lg:p-0 lg:bg-transparent lg:border-0 lg:shadow-none`}
         >
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              onClick={closeMenu}
-              className={`text-sm transition-colors duration-200 no-underline ${
-                activeSection === link.href.slice(1)
-                  ? 'text-[var(--accent)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((link) => {
+            const className = `text-sm transition-colors duration-200 no-underline ${
+              link.href.startsWith('#') && activeSection === link.href.slice(1)
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`;
+            return link.href.startsWith('/') ? (
+              <Link key={link.href} href={link.href} onClick={closeMenu} className={className}>
+                {link.label}
+              </Link>
+            ) : (
+              <a key={link.href} href={link.href} onClick={closeMenu} className={className}>
+                {link.label}
+              </a>
+            );
+          })}
           <a
             href="#contact"
             onClick={closeMenu}
             className="btn btn--outline"
           >
-            Get a Free Audit →
+            Book a call →
           </a>
         </nav>
       </div>
