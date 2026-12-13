@@ -1,6 +1,6 @@
 'use client';
 
-import { type KeyboardEvent as ReactKeyboardEvent, useState, useCallback } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import AnimatedContent from '@/components/ui/animated-content';
 import SectionHeader from '@/components/ui/section-header';
@@ -23,7 +23,38 @@ const SERVICE_OPTIONS: ServiceOption[] = OFFERS.map(({ id, group, title, shortNa
 }));
 
 const NOT_SURE_ID = 'not-sure' as const;
-type ServiceId = OfferId | typeof NOT_SURE_ID;
+// A first conversation about where AI fits. Not an offer in the catalog.
+const AI_OPPORTUNITY_ID = 'ai-opportunity' as const;
+type ServiceId = OfferId | typeof NOT_SURE_ID | typeof AI_OPPORTUNITY_ID;
+
+const FRONT_DOOR_OPTIONS: { id: ServiceId; label: string }[] = [
+  { id: AI_OPPORTUNITY_ID, label: 'AI Opportunity Call' },
+  { id: NOT_SURE_ID, label: 'Not Sure Yet' },
+];
+
+function serviceLabel(id: ServiceId) {
+  return (
+    FRONT_DOOR_OPTIONS.find((option) => option.id === id)?.label ??
+    SERVICE_OPTIONS.find((service) => service.id === id)?.shortName
+  );
+}
+
+const BOOKING_HOSTS = new Set(['cal.com', 'app.cal.com']);
+
+/** The booking page for this lead, with their details filled in and the lead id attached to the booking. */
+function bookingFrameUrl(bookingUrl: string, name: string, email: string, leadId: string | null) {
+  try {
+    const url = new URL(bookingUrl);
+    if (url.protocol !== 'https:' || !BOOKING_HOSTS.has(url.hostname)) return null;
+    url.searchParams.set('name', name.trim());
+    url.searchParams.set('email', email.trim());
+    url.searchParams.set('theme', 'dark');
+    if (leadId) url.searchParams.set('metadata[lead_id]', leadId);
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
 
 const TOOL_OPTIONS = [
   'GoHighLevel', 'HubSpot', 'Twilio', 'Calendly',
@@ -198,6 +229,9 @@ export default function Contact() {
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
   const [status, setStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
+  const [booking, setBooking] = useState<string | null>(null);
+  // One id per form session, so pressing send again after an error does not create a second lead.
+  const submissionId = useRef<string | null>(null);
   const [formData, setFormData] = useState<FormData>({
     services: [],
     websiteUrl: '',
@@ -268,7 +302,9 @@ export default function Contact() {
   /* submit */
   const handleSubmit = async () => {
     setStatus('sending');
+    submissionId.current ??= crypto.randomUUID();
     const payload = {
+      submissionId: submissionId.current,
       services: formData.services,
       websiteUrl: formData.websiteUrl,
       tools: formData.tools,
@@ -289,6 +325,17 @@ export default function Contact() {
       });
 
       if (res.ok) {
+        const result: { bookingUrl?: unknown; leadId?: unknown } = await res.json().catch(() => ({}));
+        if (typeof result.bookingUrl === 'string') {
+          setBooking(
+            bookingFrameUrl(
+              result.bookingUrl,
+              formData.name,
+              formData.email,
+              typeof result.leadId === 'string' ? result.leadId : null,
+            ),
+          );
+        }
         setStatus('success');
       } else {
         setStatus('error');
@@ -305,7 +352,8 @@ export default function Contact() {
   const needsTools = selectedOffers.length > 0;
   const needsAgentTasks = selectedOffers.some((offer) => AGENT_OFFER_IDS.has(offer.id));
   const needsBuildDetails = selectedOffers.some((offer) => offer.group === 'build');
-  const needsFollowUp = needsTools || hasService(NOT_SURE_ID);
+  const wantsOpenQuestion = hasService(NOT_SURE_ID) || hasService(AI_OPPORTUNITY_ID);
+  const needsFollowUp = needsTools || wantsOpenQuestion;
 
   /* ─── Render Steps ─────────────────────────────────── */
 
@@ -369,23 +417,32 @@ export default function Contact() {
               ))}
 
               <div className="pt-1 border-t border-[var(--border)]">
-                <button
-                  type="button"
-                  data-offer-id={NOT_SURE_ID}
-                  onClick={() => toggleService(NOT_SURE_ID)}
-                  className={`group flex items-center gap-2 px-4 py-2.5 mt-4 rounded-lg border text-sm font-medium transition-all duration-200 ${
-                    hasService(NOT_SURE_ID)
-                      ? 'bg-[var(--accent-glow)] border-[var(--accent)] text-[var(--accent)] shadow-[0_0_20px_var(--accent-glow)]'
-                      : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Not Sure Yet
-                  {hasService(NOT_SURE_ID) && (
-                    <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-xs">
-                      ✓
-                    </motion.span>
-                  )}
-                </button>
+                <p className="text-xs text-[var(--text-muted)] mt-4">
+                  Not after one thing yet? Book an AI opportunity call and we will work out where AI fits in your business.
+                </p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {FRONT_DOOR_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      data-offer-id={option.id}
+                      aria-pressed={hasService(option.id)}
+                      onClick={() => toggleService(option.id)}
+                      className={`group flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-medium transition-all duration-200 ${
+                        hasService(option.id)
+                          ? 'bg-[var(--accent-glow)] border-[var(--accent)] text-[var(--accent)] shadow-[0_0_20px_var(--accent-glow)]'
+                          : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {option.label}
+                      {hasService(option.id) && (
+                        <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-xs">
+                          ✓
+                        </motion.span>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </motion.div>
@@ -489,8 +546,8 @@ export default function Contact() {
               </motion.div>
             )}
 
-            {/* Not sure yet */}
-            {hasService(NOT_SURE_ID) && (
+            {/* Not sure yet, or an AI opportunity call */}
+            {wantsOpenQuestion && (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -611,10 +668,7 @@ export default function Contact() {
                 <span className="text-xs font-mono text-[var(--accent)] block mb-2">Services</span>
                 <div className="flex flex-wrap gap-2">
                   {formData.services.map((id) => {
-                    const label =
-                      id === NOT_SURE_ID
-                        ? 'Not Sure Yet'
-                        : SERVICE_OPTIONS.find((service) => service.id === id)?.shortName;
+                    const label = serviceLabel(id);
                     return label ? (
                       <span key={id} className="tag">
                         {label}
@@ -690,6 +744,39 @@ export default function Contact() {
   };
 
   /* ─── Success state ─────────────────────────────── */
+
+  if (status === 'success' && booking) {
+    return (
+      <section id="contact" className="section">
+        <div className="section__bg">
+          <div className="glow-orb glow-orb--emerald" style={{ width: 420, height: 420, top: '10%', left: '-10%', opacity: 0.3 }} />
+        </div>
+        <div className="container">
+          <SectionHeader
+            eyebrow="// message received"
+            title={<>Got it. <span className="text-gradient">Now pick a time.</span></>}
+            lede="Your details are in. Choose a time below and the call is on the calendar. If none of the times work, skip it and we will email you within 24 hours."
+          />
+          <AnimatedContent delay={0.2}>
+            <div className="max-w-4xl mx-auto rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden">
+              <iframe
+                src={booking}
+                title="Pick a time for your call"
+                className="block w-full h-[720px] border-0"
+                loading="lazy"
+              />
+            </div>
+            <p className="text-center text-sm text-[var(--text-muted)] mt-4">
+              Calendar not loading?{' '}
+              <a href={booking} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+                Open it in a new tab ↗
+              </a>
+            </p>
+          </AnimatedContent>
+        </div>
+      </section>
+    );
+  }
 
   if (status === 'success') {
     return (
@@ -879,10 +966,7 @@ export default function Contact() {
                     <span className="text-xs font-mono text-[var(--accent)] block mb-2">Your selections</span>
                     <div className="flex flex-wrap gap-1.5">
                       {formData.services.map((id) => {
-                        const label =
-                          id === NOT_SURE_ID
-                            ? 'Not Sure Yet'
-                            : SERVICE_OPTIONS.find((service) => service.id === id)?.shortName;
+                        const label = serviceLabel(id);
                         return label ? (
                           <motion.span
                             key={id}

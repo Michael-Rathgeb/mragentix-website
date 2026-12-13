@@ -10,6 +10,8 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   `connect-src 'self'${isDevelopment ? ' ws: wss:' : ''}`,
+  // The booking calendar shown after the contact form is sent.
+  "frame-src 'self' https://cal.com https://app.cal.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "media-src 'self'",

@@ -9,7 +9,11 @@ const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_RATE_LIMIT_ENTRIES = 10_000;
 
 const NOT_SURE_ID = 'not-sure' as const;
-type ServiceId = OfferId | typeof NOT_SURE_ID;
+// A first conversation about where AI fits. Not an offer in the catalog.
+const AI_OPPORTUNITY_ID = 'ai-opportunity' as const;
+type ServiceId = OfferId | typeof NOT_SURE_ID | typeof AI_OPPORTUNITY_ID;
+const CRM_TIMEOUT_MS = 8_000;
+const BOOKING_HOSTS = new Set(['cal.com', 'app.cal.com']);
 
 const [firstOffer, ...remainingOffers] = OFFERS;
 if (!firstOffer) throw new Error('Offer catalog must contain at least one offer');
@@ -17,6 +21,7 @@ if (!firstOffer) throw new Error('Offer catalog must contain at least one offer'
 const serviceIds: [ServiceId, ...ServiceId[]] = [
   firstOffer.id,
   ...remainingOffers.map((offer) => offer.id),
+  AI_OPPORTUNITY_ID,
   NOT_SURE_ID,
 ];
 const serviceSchema = z.enum(serviceIds);
@@ -57,11 +62,13 @@ const contactSchema = z
     email: z.string().trim().email().max(254),
     phone: optionalText(50),
     companyWebsite: optionalText(200),
+    // One id per form session, so a retry does not create a second lead.
+    submissionId: z.string().uuid().optional(),
   })
   .strict();
 
 type ContactSubmission = z.infer<typeof contactSchema>;
-type DeliveryProvider = 'resend' | 'webhook';
+type DeliveryProvider = 'resend' | 'webhook' | 'crm';
 
 interface RateLimitEntry {
   count: number;
@@ -225,6 +232,57 @@ async function deliverWithWebhook(submission: ContactSubmission, webhookUrl: str
   return response.ok ? { ok: true as const, status: response.status } : { ok: false as const, status: response.status };
 }
 
+interface CrmResult {
+  ok: boolean;
+  status: number | string;
+  leadId?: string;
+  bookingUrl?: string;
+}
+
+function safeBookingUrl(value: unknown) {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && BOOKING_HOSTS.has(url.hostname) ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Creates the lead in the CRM. The CRM answers with the lead id and the booking page for the meeting that fits. */
+async function deliverToCrm(submission: ContactSubmission, leadsUrl: string, apiKey: string): Promise<CrmResult> {
+  const { name, email, phone, services, submissionId, websiteUrl, tools, agentTasks, customDesc, otherDesc } = submission;
+  const response = await fetch(leadsUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      ...(submissionId ? { 'Idempotency-Key': submissionId } : {}),
+    },
+    body: JSON.stringify({
+      name,
+      email,
+      phone: phone || undefined,
+      source: 'website_form',
+      services,
+      message: [customDesc, otherDesc].filter(Boolean).join('\n\n') || undefined,
+      form: { websiteUrl, tools, agentTasks, customDesc, otherDesc },
+    }),
+    signal: AbortSignal.timeout(CRM_TIMEOUT_MS),
+  });
+
+  if (!response.ok) return { ok: false, status: response.status };
+
+  const body: unknown = await response.json().catch(() => null);
+  const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  return {
+    ok: true,
+    status: response.status,
+    leadId: typeof record.id === 'string' ? record.id : undefined,
+    bookingUrl: safeBookingUrl(record.booking_url),
+  };
+}
+
 export async function POST(request: Request) {
   let rawBody: string;
 
@@ -262,33 +320,51 @@ export async function POST(request: Request) {
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   const recipient = process.env.CONTACT_TO_EMAIL?.trim();
   const webhookUrl = process.env.CONTACT_WEBHOOK_URL?.trim();
+  const crmLeadsUrl = process.env.CRM_LEADS_URL?.trim();
+  const crmIntakeKey = process.env.CRM_INTAKE_KEY?.trim();
 
-  if (!resendApiKey || !recipient) {
-    if (!webhookUrl) {
-      logDelivery('warn', 'none', 'not_configured', domain);
-      return jsonResponse({ error: 'not_configured' }, 503);
-    }
-
-    try {
-      const result = await deliverWithWebhook(submission, webhookUrl);
-      logDelivery(result.ok ? 'info' : 'error', 'webhook', result.status, domain);
-      return result.ok
-        ? jsonResponse({ ok: true }, 200)
-        : jsonResponse({ error: 'delivery_failed' }, 502);
-    } catch {
-      logDelivery('error', 'webhook', 'network_error', domain);
-      return jsonResponse({ error: 'delivery_failed' }, 502);
-    }
+  const emailConfigured = Boolean(resendApiKey && recipient);
+  const crmConfigured = Boolean(crmLeadsUrl && crmIntakeKey);
+  if (!emailConfigured && !crmConfigured && !webhookUrl) {
+    logDelivery('warn', 'none', 'not_configured', domain);
+    return jsonResponse({ error: 'not_configured' }, 503);
   }
 
-  try {
-    const result = await deliverWithResend(submission, resendApiKey, recipient);
-    logDelivery(result.ok ? 'info' : 'error', 'resend', result.status, domain);
-    return result.ok
-      ? jsonResponse({ ok: true }, 200)
-      : jsonResponse({ error: 'delivery_failed' }, 502);
-  } catch {
-    logDelivery('error', 'resend', 'network_error', domain);
+  // The CRM and the notification are independent: the form succeeds if either
+  // one has the submission, so an outage in one never loses a lead.
+  const crmDelivery: Promise<CrmResult | null> = crmConfigured
+    ? deliverToCrm(submission, crmLeadsUrl!, crmIntakeKey!)
+        .catch((): CrmResult => ({ ok: false, status: 'network_error' }))
+        .then((result) => {
+          logDelivery(result.ok ? 'info' : 'error', 'crm', result.status, domain);
+          return result;
+        })
+    : Promise.resolve(null);
+
+  const notifyProvider: DeliveryProvider | null = emailConfigured ? 'resend' : webhookUrl ? 'webhook' : null;
+  const notifyDelivery: Promise<boolean> = notifyProvider
+    ? (notifyProvider === 'resend'
+        ? deliverWithResend(submission, resendApiKey!, recipient!)
+        : deliverWithWebhook(submission, webhookUrl!)
+      )
+        .catch(() => ({ ok: false as const, status: 'network_error' as const }))
+        .then((result) => {
+          logDelivery(result.ok ? 'info' : 'error', notifyProvider, result.status, domain);
+          return result.ok;
+        })
+    : Promise.resolve(false);
+
+  const [crm, notified] = await Promise.all([crmDelivery, notifyDelivery]);
+  if (!crm?.ok && !notified) {
     return jsonResponse({ error: 'delivery_failed' }, 502);
   }
+
+  return jsonResponse(
+    {
+      ok: true,
+      ...(crm?.leadId ? { leadId: crm.leadId } : {}),
+      ...(crm?.bookingUrl ? { bookingUrl: crm.bookingUrl } : {}),
+    },
+    200,
+  );
 }
