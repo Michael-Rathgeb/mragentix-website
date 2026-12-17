@@ -46,6 +46,7 @@ const PAGES = [
   ['/lab', 'Lab'],
   ['/book', 'Book a call'],
   ['/privacy', 'Privacy'],
+  ['/terms', 'Terms of Service & SMS'],
 ] as const;
 
 export default function CommandPalette() {

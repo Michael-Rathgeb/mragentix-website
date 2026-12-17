@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import AnimatedContent from '@/components/ui/animated-content';
 import SectionHeader from '@/components/ui/section-header';
 import { OFFER_GROUPS, OFFERS, type OfferGroupId, type OfferId } from '@/content/offers';
+import { smsConsentDetails, smsConsentLabel, smsNumber } from '@/lib/sms';
 
 /* ─── Data ────────────────────────────────────────── */
 
@@ -222,6 +223,7 @@ interface FormData {
   name: string;
   email: string;
   phone: string;
+  smsOptIn: boolean;
   companyWebsite: string;
 }
 
@@ -242,6 +244,7 @@ export default function Contact() {
     name: '',
     email: '',
     phone: '',
+    smsOptIn: false,
     companyWebsite: '',
   });
 
@@ -265,8 +268,15 @@ export default function Contact() {
     });
   }, []);
 
-  const updateField = useCallback((key: keyof FormData, val: string) => {
-    setFormData((prev) => ({ ...prev, [key]: val }));
+  const updateField = useCallback(<K extends keyof FormData,>(key: K, val: FormData[K]) => {
+    // Consent stays with the number the visitor chose, including after a failed submission.
+    if (key === 'phone' || key === 'smsOptIn') submissionId.current = null;
+    setFormData((prev) => {
+      const previousNumber = key === 'phone' && prev.smsOptIn ? smsNumber(prev.phone) : null;
+      const next = { ...prev, [key]: val };
+      if (previousNumber && previousNumber !== smsNumber(next.phone)) next.smsOptIn = false;
+      return next;
+    });
   }, []);
 
   const goNext = useCallback(() => {
@@ -280,7 +290,8 @@ export default function Contact() {
   }, []);
 
   const canProceedStep0 = formData.services.length > 0;
-  const canProceedStep2 = formData.name.trim() !== '' && formData.email.trim() !== '';
+  const invalidSmsPhone = formData.smsOptIn && !smsNumber(formData.phone);
+  const canProceedStep2 = formData.name.trim() !== '' && formData.email.trim() !== '' && !invalidSmsPhone;
 
   /* keyboard nav */
   const handleFormKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -314,6 +325,7 @@ export default function Contact() {
       name: formData.name,
       email: formData.email,
       phone: formData.phone,
+      smsOptIn: formData.smsOptIn,
       companyWebsite: formData.companyWebsite,
     };
 
@@ -635,9 +647,37 @@ export default function Contact() {
                   value={formData.phone}
                   onChange={(e) => updateField('phone', e.target.value)}
                   autoComplete="tel"
-                  placeholder="(555) 123-4567"
+                  placeholder="(618) 555-0123"
+                  aria-invalid={invalidSmsPhone}
+                  aria-describedby={invalidSmsPhone ? 'sms-phone-error' : undefined}
                   className="w-full px-4 py-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-primary)] text-sm placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none transition-colors"
                 />
+                {invalidSmsPhone && (
+                  <p id="sms-phone-error" role="alert" className="mt-2 text-sm text-red-400">
+                    Enter a US mobile number for texts or uncheck the SMS box to continue by email.
+                  </p>
+                )}
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-sm leading-relaxed">
+                <label className="flex cursor-pointer items-start gap-3 text-[var(--text-primary)]">
+                  <input
+                    id="contact-sms"
+                    type="checkbox"
+                    className="mt-1 size-5 shrink-0 accent-[var(--accent)]"
+                    checked={formData.smsOptIn}
+                    onChange={(e) => updateField('smsOptIn', e.target.checked)}
+                    aria-describedby="sms-disclosure"
+                  />
+                  <span>
+                    <span className="block font-semibold mb-1">Text updates (optional)</span>
+                    {smsConsentLabel}
+                  </span>
+                </label>
+                <p id="sms-disclosure" className="mt-2 text-[var(--text-secondary)] sm:pl-8">{smsConsentDetails}</p>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[var(--accent)] underline underline-offset-4 sm:pl-8">
+                  <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>
+                  <a href="/terms#sms" target="_blank" rel="noopener">Terms of Service</a>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -718,15 +758,18 @@ export default function Contact() {
                 {formData.phone && (
                   <p className="text-sm text-[var(--text-secondary)]">{formData.phone}</p>
                 )}
+                <p className="mt-2 text-sm text-[var(--text-primary)]">
+                  {formData.smsOptIn ? 'SMS: Inquiry replies and appointment updates requested.' : 'SMS: Not requested.'}
+                </p>
               </div>
             </div>
 
             <p className="text-xs text-[var(--text-muted)] mb-4">
-              By sending this form, you agree that MR Agentix may use these details to respond to your request. See our{' '}
-              <a href="/privacy" className="text-[var(--accent)] hover:underline">
+              We use these details to respond to your request. Texts are optional. See our{' '}
+              <a href="/privacy" target="_blank" rel="noopener" className="text-[var(--accent)] hover:underline">
                 privacy notice
               </a>
-              .
+              {' '}and <a href="/terms" target="_blank" rel="noopener" className="text-[var(--accent)] hover:underline">terms of service</a>.
             </p>
 
             {status === 'error' && (
@@ -870,7 +913,7 @@ export default function Contact() {
 
                   <div className="flex items-center gap-3">
                     {/* Step dots */}
-                    <div className="flex gap-1.5 mr-4">
+                    <div className="hidden sm:flex gap-1.5 mr-4">
                       {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
                         <div
                           key={i}
@@ -889,7 +932,7 @@ export default function Contact() {
                       <button
                         type="button"
                         onClick={goNext}
-                        disabled={step === 0 && !canProceedStep0}
+                        disabled={(step === 0 && !canProceedStep0) || (step === 2 && !canProceedStep2)}
                         className="btn btn--primary disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none"
                       >
                         Continue →

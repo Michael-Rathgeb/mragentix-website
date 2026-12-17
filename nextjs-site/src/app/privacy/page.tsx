@@ -1,12 +1,11 @@
-// DRAFT for owner review: wording below has not been approved by Mike or a legal
-// reviewer yet. Keep it in sync with src/app/api/contact/route.ts (delivery provider)
-// and the contact form fields in src/components/contact.tsx.
+// Keep this notice in sync with the contact form and its delivery providers.
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import PageShell from '@/components/page-shell';
 import SectionHeader from '@/components/ui/section-header';
 
 export const metadata: Metadata = {
-  title: 'Privacy | MR Agentix',
+  title: 'Privacy Policy | MR Agentix',
   description:
     'What the MR Agentix contact form collects, why, where it goes, how long it is kept, and how to have it deleted.',
   alternates: { canonical: '/privacy' },
@@ -18,7 +17,7 @@ export const metadata: Metadata = {
   },
 };
 
-const UPDATED = 'October 2026';
+const UPDATED = 'December 2026';
 
 interface Block {
   id: string;
@@ -32,9 +31,10 @@ const BLOCKS: Block[] = [
     title: 'What the contact form collects',
     body: (
       <>
-        <p>Only what you type or pick in the form:</p>
+        <p>When you submit an inquiry, we collect:</p>
         <ul>
           <li>Your name, email address and, if you add it, a phone number.</li>
+          <li>Whether you requested texts. If you did, we record the number, time, form source and consent wording.</li>
           <li>The services you are interested in and the tools you already use.</li>
           <li>Anything you write about your project, such as a site or app URL for the automation, or a description of the task.</li>
         </ul>
@@ -56,14 +56,32 @@ const BLOCKS: Block[] = [
     ),
   },
   {
+    id: 'sms',
+    title: 'Mobile numbers and SMS consent',
+    body: (
+      <>
+        <p>
+          Giving us a phone number is not consent to text you. If you check the optional SMS box, MR Agentix LLC
+          may text you about your inquiry, discovery call scheduling and appointment reminders. Reply STOP to opt out
+          or HELP for help. See the <Link className="text-[var(--accent)] underline" href="/terms#sms">SMS terms</Link>.
+        </p>
+        <p>
+          We do not sell mobile information or share it with third parties or affiliates for marketing or promotional
+          purposes. Text messaging opt-in data and consent are not shared with third parties except service providers
+          needed to operate the messaging program, such as our messaging platform and carriers.
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'where',
     title: 'Where it goes',
     body: (
       <p>
-        When you press send, your message is delivered to MR Agentix by one of two routes: as an email sent through
-        Resend (an email delivery service), or to a private webhook that drops it into the CRM and task tools used to
-        follow up. Those providers process it only to deliver and store it. The site itself does not keep a copy of
-        your message, and server logs record only that a message was delivered, plus your email&apos;s domain.
+        We send your request to our CRM and notify our team by email through Resend or a private webhook.
+        If you see a booking calendar, we pass your name, email and a lead reference to Cal.com to help you book.
+        Our service providers process these details to support your request. The website itself does not keep a
+        separate copy. Delivery logs include the provider, response status and email domain, not the message body.
       </p>
     ),
   },
@@ -84,6 +102,7 @@ const BLOCKS: Block[] = [
       <p>
         For as long as it takes to answer you. If we end up working together, it stays with the project records for the
         length of the engagement. If not, it is deleted within 12 months of the last contact, or sooner if you ask.
+        We may retain consent and opt-out records separately as needed to document your choices and prevent unwanted texts.
       </p>
     ),
   },
@@ -115,13 +134,13 @@ export default function PrivacyPage() {
         <section className="section">
           <div className="container max-w-3xl">
             <SectionHeader
-              eyebrow="// privacy"
+              eyebrow="// privacy policy"
               title={
                 <>
                   Your details, <span className="text-gradient">in plain language.</span>
                 </>
               }
-              lede="This page covers the contact form, the only place this site asks for personal information."
+              lede="How MR Agentix LLC handles contact requests, scheduling and optional text messages."
             />
 
             <div className="space-y-10">

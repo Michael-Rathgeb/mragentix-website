@@ -64,8 +64,9 @@ export default function Footer() {
 
         <div className="mt-12 pt-6 border-t border-[var(--border)] flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-xs text-[var(--text-muted)]">© 2026 MR Agentix LLC</span>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link className="footer-link text-xs" href="/privacy">Privacy</Link>
+            <Link className="footer-link text-xs" href="/terms">Terms of Service</Link>
             <span className="text-xs font-[var(--font-mono)] text-[var(--text-muted)]">mragentix.ai</span>
           </div>
         </div>

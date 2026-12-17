@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/about`, changeFrequency: 'yearly', priority: 0.7 },
     { url: `${SITE_URL}/lab`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${SITE_URL}/privacy`, changeFrequency: 'yearly', priority: 0.3 },
+    { url: `${SITE_URL}/terms`, changeFrequency: 'yearly', priority: 0.3 },
     { url: `${SITE_URL}/book`, changeFrequency: 'monthly', priority: 0.8 },
   ];
 

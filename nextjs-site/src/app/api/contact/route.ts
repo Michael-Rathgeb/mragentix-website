@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { OFFERS, type OfferId } from '@/content/offers';
+import { smsConsentDetails, smsConsentLabel, smsNumber } from '@/lib/sms';
 
 export const runtime = 'nodejs';
 
@@ -61,11 +62,31 @@ const contactSchema = z
     name: z.string().trim().min(1).max(100),
     email: z.string().trim().email().max(254),
     phone: optionalText(50),
+    smsOptIn: z.boolean().default(false),
     companyWebsite: optionalText(200),
     // One id per form session, so a retry does not create a second lead.
     submissionId: z.string().uuid().optional(),
   })
-  .strict();
+  .strict()
+  .transform(({ smsOptIn, ...contact }, ctx) => {
+    const number = smsOptIn ? smsNumber(contact.phone) : null;
+    if (smsOptIn && !number) {
+      ctx.addIssue({ code: 'custom', path: ['phone'], message: 'SMS requires a valid mobile number' });
+      return z.NEVER;
+    }
+
+    // The CRM may attach this inquiry to a contact with a different phone number.
+    const smsConsent = number
+      ? {
+          optedIn: true as const,
+          number,
+          recordedAt: new Date().toISOString(),
+          source: 'https://mragentix.ai/#contact',
+          disclosure: `${smsConsentLabel} ${smsConsentDetails}`,
+        }
+      : { optedIn: false as const };
+    return { ...contact, smsConsent };
+  });
 
 type ContactSubmission = z.infer<typeof contactSchema>;
 type DeliveryProvider = 'resend' | 'webhook' | 'crm';
@@ -175,6 +196,9 @@ function formatSubmission(submission: ContactSubmission) {
     ['Name', submission.name],
     ['Email', submission.email],
     ['Phone', submission.phone || 'Not provided'],
+    ['SMS consent', submission.smsConsent.optedIn
+      ? `Yes for ${submission.smsConsent.number} at ${submission.smsConsent.recordedAt} via ${submission.smsConsent.source}\n${submission.smsConsent.disclosure}`
+      : 'Not requested'],
     ['Services', submission.services.join(', ')],
     ['Project context URL', submission.websiteUrl || 'Not provided'],
     ['Tools', submission.tools.join(', ') || 'None selected'],
@@ -266,7 +290,7 @@ async function deliverToCrm(submission: ContactSubmission, leadsUrl: string, api
       source: 'website_form',
       services,
       message: [customDesc, otherDesc].filter(Boolean).join('\n\n') || undefined,
-      form: { websiteUrl, tools, agentTasks, customDesc, otherDesc },
+      form: { websiteUrl, tools, agentTasks, customDesc, otherDesc, smsConsent: submission.smsConsent },
     }),
     signal: AbortSignal.timeout(CRM_TIMEOUT_MS),
   });

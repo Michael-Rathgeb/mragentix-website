@@ -121,6 +121,7 @@ export default function PageShell({ children }: { children: React.ReactNode }) {
             ))}
             <Link className="footer-link" href="/book">Book</Link>
             <Link className="footer-link" href="/privacy">Privacy</Link>
+            <Link className="footer-link" href="/terms">Terms of Service</Link>
             <a className="footer-link" href="mailto:hello@mragentix.ai">hello@mragentix.ai</a>
           </nav>
         </div>
