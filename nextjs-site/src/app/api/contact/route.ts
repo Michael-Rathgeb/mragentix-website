@@ -223,7 +223,10 @@ function logDelivery(
   });
 }
 
-async function deliverWithResend(submission: ContactSubmission, apiKey: string, recipient: string) {
+async function deliverWithResend(submission: ContactSubmission, apiKey: string, recipient: string, verifyIntake: boolean) {
+  const notice = verifyIntake
+    ? `CRM intake not confirmed. Check the CRM before following up or entering this lead manually. Reference: ${submission.submissionId ?? 'not supplied'}\n\n`
+    : '';
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -234,8 +237,8 @@ async function deliverWithResend(submission: ContactSubmission, apiKey: string, 
       from: process.env.CONTACT_FROM_EMAIL?.trim() || 'MRagentix Website <onboarding@resend.dev>',
       to: [recipient],
       reply_to: submission.email,
-      subject: `New portfolio contact: ${submission.services.join(', ')}`,
-      text: formatSubmission(submission),
+      subject: `${verifyIntake ? '[Check CRM] ' : ''}New portfolio contact: ${submission.services.join(', ')}`,
+      text: notice + formatSubmission(submission),
     }),
   });
 
@@ -354,21 +357,21 @@ export async function POST(request: Request) {
     return jsonResponse({ error: 'not_configured' }, 503);
   }
 
-  // The CRM and the notification are independent: the form succeeds if either
-  // one has the submission, so an outage in one never loses a lead.
-  const crmDelivery: Promise<CrmResult | null> = crmConfigured
-    ? deliverToCrm(submission, crmLeadsUrl!, crmIntakeKey!)
+  // Wait for the bounded intake attempt so the one operator notification can
+  // flag an unconfirmed lead. A timeout does not prove that the insert failed.
+  const crm: CrmResult | null = crmConfigured
+    ? await deliverToCrm(submission, crmLeadsUrl!, crmIntakeKey!)
         .catch((): CrmResult => ({ ok: false, status: 'network_error' }))
         .then((result) => {
           logDelivery(result.ok ? 'info' : 'error', 'crm', result.status, domain);
           return result;
         })
-    : Promise.resolve(null);
+    : null;
 
   const notifyProvider: DeliveryProvider | null = emailConfigured ? 'resend' : webhookUrl ? 'webhook' : null;
   const notifyDelivery: Promise<boolean> = notifyProvider
     ? (notifyProvider === 'resend'
-        ? deliverWithResend(submission, resendApiKey!, recipient!)
+        ? deliverWithResend(submission, resendApiKey!, recipient!, !crm?.ok)
         : deliverWithWebhook(submission, webhookUrl!)
       )
         .catch(() => ({ ok: false as const, status: 'network_error' as const }))
@@ -378,7 +381,12 @@ export async function POST(request: Request) {
         })
     : Promise.resolve(false);
 
-  const [crm, notified] = await Promise.all([crmDelivery, notifyDelivery]);
+  const notified = await notifyDelivery;
+  if (!crm?.ok && notified) {
+    console.warn('[contact] verify CRM intake', {
+      submissionId: submission.submissionId, provider: notifyProvider, status: crm?.status ?? 'not_configured',
+    });
+  }
   if (!crm?.ok && !notified) {
     return jsonResponse({ error: 'delivery_failed' }, 502);
   }
