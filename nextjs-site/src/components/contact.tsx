@@ -326,6 +326,7 @@ export default function Contact() {
       email: formData.email,
       phone: formData.phone,
       smsOptIn: formData.smsOptIn,
+      timeZone: formData.smsOptIn ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined,
       companyWebsite: formData.companyWebsite,
     };
 

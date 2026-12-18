@@ -51,6 +51,17 @@ const agentTaskSchema = z.enum([
 
 const optionalText = (max: number) => z.string().trim().max(max).optional().default('');
 
+// Keep the inquiry when the browser has no usable zone. Never substitute the server's.
+function recipientZone(timeZone: string | undefined) {
+  if (!timeZone || (!timeZone.includes('/') && timeZone !== 'UTC')) return undefined;
+  try {
+    return Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone;
+  } catch (error) {
+    if (error instanceof RangeError) return undefined;
+    throw error;
+  }
+}
+
 const contactSchema = z
   .object({
     services: z.array(serviceSchema).min(1).max(serviceIds.length),
@@ -63,12 +74,13 @@ const contactSchema = z
     email: z.string().trim().email().max(254),
     phone: optionalText(50),
     smsOptIn: z.boolean().default(false),
+    timeZone: z.string().max(64).optional(),
     companyWebsite: optionalText(200),
     // One id per form session, so a retry does not create a second lead.
     submissionId: z.string().uuid().optional(),
   })
   .strict()
-  .transform(({ smsOptIn, ...contact }, ctx) => {
+  .transform(({ smsOptIn, timeZone, ...contact }, ctx) => {
     const number = smsOptIn ? smsNumber(contact.phone) : null;
     if (smsOptIn && !number) {
       ctx.addIssue({ code: 'custom', path: ['phone'], message: 'SMS requires a valid mobile number' });
@@ -85,7 +97,7 @@ const contactSchema = z
           disclosure: `${smsConsentLabel} ${smsConsentDetails}`,
         }
       : { optedIn: false as const };
-    return { ...contact, smsConsent };
+    return { ...contact, smsConsent, timeZone: number ? recipientZone(timeZone) : undefined };
   });
 
 type ContactSubmission = z.infer<typeof contactSchema>;
@@ -293,7 +305,7 @@ async function deliverToCrm(submission: ContactSubmission, leadsUrl: string, api
       source: 'website_form',
       services,
       message: [customDesc, otherDesc].filter(Boolean).join('\n\n') || undefined,
-      form: { websiteUrl, tools, agentTasks, customDesc, otherDesc, smsConsent: submission.smsConsent },
+      form: { websiteUrl, tools, agentTasks, customDesc, otherDesc, smsConsent: submission.smsConsent, timeZone: submission.timeZone },
     }),
     signal: AbortSignal.timeout(CRM_TIMEOUT_MS),
   });

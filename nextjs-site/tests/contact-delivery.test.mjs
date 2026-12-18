@@ -43,3 +43,43 @@ test('one notification flags unconfirmed intake without losing a submission or e
   assert.equal((await submit()).status,200);
   assert.equal(notices.length,5);
 });
+
+test('CRM receives the opted-in recipient zone and server-recorded consent, never a guessed zone', async t => {
+  const env = { CRM_LEADS_URL: 'https://crm.invalid/leads', CRM_INTAKE_KEY: 'fixture',
+    RESEND_API_KEY: '', CONTACT_WEBHOOK_URL: '' };
+  const previous = new Map(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const forms = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, env.CRM_LEADS_URL);
+    forms.push(JSON.parse(init.body).form);
+    return Response.json({ id: 'lead' }, { status: 201 });
+  });
+  async function submit(timeZone, smsOptIn = true) {
+    const result = await POST(new Request('https://site.invalid/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-real-ip': '192.0.2.7' },
+      body: JSON.stringify({ services: ['not-sure'], name: 'Synthetic', email: 'sample@example.invalid',
+        smsOptIn, timeZone, phone: '(312) 555-0123', submissionId: randomUUID() }),
+    }));
+    assert.equal(result.status, 200);
+    return forms.at(-1);
+  }
+  const form = await submit('America/Denver');
+  assert.equal(form.timeZone, 'America/Denver');
+  assert.equal(form.smsConsent.number, '+13125550123');
+  assert.equal(form.smsConsent.source, 'https://mragentix.ai/#contact');
+  assert.ok(Number.isFinite(Date.parse(form.smsConsent.recordedAt)));
+  for (const zone of [undefined, 'Not/AZone', '+04:00']) {
+    assert.equal((await submit(zone)).timeZone, undefined);
+  }
+  const noSms = await submit('America/Denver', false);
+  assert.equal(noSms.timeZone, undefined);
+  assert.deepEqual(noSms.smsConsent, { optedIn: false });
+});
